@@ -55,14 +55,14 @@ export function createFx(scene, T) {
 
   function splash(pos, strength = 1) {
     ring(pos, { from: 0.35, to: 1.9 + strength, life: 0.75, opacity: 0.7 });
-    emit(pos, { count: Math.round(7 * strength), life: 0.65, size0: 0.16, size1: 0.5, opacity: 0.85, color: 0xeafcff, vel: [0, 2.6, 0], spread: 1.8, lift: 2.2, gravity: -7 });
+    emit(pos, { count: Math.round(6 * strength), life: 0.6, size0: 0.1, size1: 0.3, opacity: 0.55, color: 0xe6f7fb, vel: [0, 2.6, 0], spread: 1.6, lift: 2.0, gravity: -7 });
   }
 
   function smoke(pos, kind = 'steam') {
     if (kind === 'steam') {
-      emit(pos, { count: 1, life: 1.5, size0: 0.16, size1: 0.7, opacity: 0.34, color: 0xffffff, vel: [0, 0.75, 0], spread: 0.25, lift: 0.3, rise: 0.25 });
+      emit(pos, { count: 1, life: 1.35, size0: 0.08, size1: 0.34, opacity: 0.24, color: 0xf4f1ea, vel: [0, 0.8, 0], spread: 0.16, lift: 0.25, rise: 0.12 });
     } else {
-      emit(pos, { count: 1, life: 1.9, size0: 0.2, size1: 1.0, opacity: 0.38, color: 0x6b6f74, vel: [0, 0.9, 0], spread: 0.2, lift: 0.3, rise: 0.3 });
+      emit(pos, { count: 1, life: 1.7, size0: 0.1, size1: 0.44, opacity: 0.28, color: 0x5c6066, vel: [0, 0.95, 0], spread: 0.14, lift: 0.25, rise: 0.14 });
     }
   }
 

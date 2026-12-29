@@ -17,11 +17,14 @@ function makeCanvas(w, h, draw) {
   return c;
 }
 
+let MAX_ANISO = 4;
+export function setMaxAniso(v) { MAX_ANISO = Math.max(1, Math.min(16, v | 0)); }
+
 function toTex(c, { repeat = true, srgb = true, aniso = 4 } = {}) {
   const t = new THREE.CanvasTexture(c);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
-  t.anisotropy = aniso;
+  t.anisotropy = Math.max(aniso, MAX_ANISO);
   t.needsUpdate = true;
   return t;
 }
@@ -106,7 +109,7 @@ function woodCanvas(base1, base2, dark, seed, light = '#ffe8c4') {
 
 // 木筏甲板专用木板：木纹沿画布 Y 轴（贴合 BoxGeometry 顶面 v→z 的走向）
 function deckCanvas(seed) {
-  return makeCanvas(512, 512, (ctx, w, h) => {
+  return makeCanvas(1024, 1024, (ctx, w, h) => {
     paintWood(ctx, w, h, { seed, base1: '#bb8854', base2: '#a5743f', dark: '#5c3a1c', light: '#f0d6ae', vertical: true, knots: 2, lines: 66, cracks: 4 });
     // 板头压暗（两端）
     const eg = ctx.createLinearGradient(0, 0, 0, h);
@@ -208,9 +211,8 @@ function grassBladeCanvas(seed) {
 
 
 // 由颜色贴图亮度推导切线空间法线贴图（Sobel 差分），让平面材质在光照下有凹凸质感
-function normalFromTex(tex, strength = 2.2) {
+function normalFromTex(tex, strength = 2.2, size = 256) {
   const src = tex.image;
-  const size = 256;
   const c = makeCanvas(size, size, (ctx) => { ctx.drawImage(src, 0, 0, size, size); });
   const d = c.getContext('2d').getImageData(0, 0, size, size).data;
   const lum = (x, y) => {
@@ -238,7 +240,7 @@ function normalFromTex(tex, strength = 2.2) {
   const t = new THREE.CanvasTexture(out);
   t.wrapS = tex.wrapS; t.wrapT = tex.wrapT;
   t.repeat.set(tex.repeat.x, tex.repeat.y);
-  t.anisotropy = 4;
+  t.anisotropy = Math.max(4, MAX_ANISO);
   t.needsUpdate = true;
   return t;
 }
@@ -467,15 +469,15 @@ export function makeTextures() {
   }), { repeat: false, srgb: true });
 
   // 法线贴图（木纹/甲板/岩石/沙地/金属/树皮/地面/箱子/木桶），提升写实光照层次
-  T.woodN = normalFromTex(T.wood, 2.0);
+  T.woodN = normalFromTex(T.wood, 2.0, 512);
   T.woodDarkN = normalFromTex(T.woodDark, 2.0);
   T.woodLightN = normalFromTex(T.woodLight, 2.0);
-  T.woodDeckN = normalFromTex(T.woodDeck, 2.4);
+  T.woodDeckN = normalFromTex(T.woodDeck, 2.4, 512);
   T.crateN = normalFromTex(T.crate, 2.2);
   T.barkN = normalFromTex(T.bark, 2.0);
   T.sandN = normalFromTex(T.sand, 1.6);
   T.groundN = normalFromTex(T.ground, 1.8);
-  T.rockN = normalFromTex(T.rock, 2.4);
+  T.rockN = normalFromTex(T.rock, 2.4, 512);
   T.metalN = normalFromTex(T.metal, 1.4);
   T.barrelN = normalFromTex(T.barrel, 1.6);
   return T;

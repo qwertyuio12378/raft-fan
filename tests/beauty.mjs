@@ -34,6 +34,8 @@ await page.evaluate(() => {
   g.player.x = 0.2; g.player.z = 1.2; g.player.yaw = 0.15; g.player.pitch = -0.12;
   g.tod = 10.5 / 24 * 480; g.world.setTime(g.hours()); g.update(1/60);
 });
+// 测试里 20 秒模拟是无渲染的紧循环，会把 96 个粒子池一次性塞满；先把这些积压粒子一次性老化掉，避免截图里叠成白团
+await page.evaluate(() => { const fx = window.__RAFT.game.fx; if (fx) fx.update(6); });
 // 俯视全景（正午）
 await cam([8.5, 5.2, 8.5, 0.2, 0.5, -0.6, 55]); await shot('beauty_01_raft_noon', 900);
 // 设施近景

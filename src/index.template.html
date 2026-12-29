@@ -73,16 +73,15 @@ button:active{transform:scale(.97)}
 @keyframes toastIn{from{opacity:0;transform:translateX(-22px)}to{opacity:1;transform:none}}
 @keyframes toastOut{to{opacity:0;transform:translateY(-5px)}}
 
-#hotbar{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;gap:5px;padding:5px 8px;background:linear-gradient(180deg,rgba(98,64,33,.9),rgba(66,41,20,.94));border:2px solid var(--line);border-radius:9px;box-shadow:0 0 0 2px rgba(214,189,142,.32),0 6px 16px rgba(0,0,0,.42);pointer-events:auto}
-#hotbar::before,#hotbar::after{content:"";position:absolute;top:50%;width:10px;height:26px;margin-top:-13px;background:#5a3a1c;border:2px solid var(--line);border-radius:4px}
-#hotbar::before{left:-9px}
-#hotbar::after{right:-9px}
-.slot{position:relative;width:56px;height:56px;border-radius:5px;background:linear-gradient(180deg,#e2cda0,#cdb381);border:2px solid var(--beiged);box-shadow:inset 0 2px 0 rgba(255,255,255,.28),inset 0 -3px 0 rgba(80,50,20,.25);display:flex;align-items:center;justify-content:center;transition:transform .1s ease,border-color .1s ease,box-shadow .1s ease}
+#hotbar{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;gap:4px;padding:6px 9px;background:linear-gradient(180deg,#a06d40 0%,#8a5a33 40%,#754a27 100%);border:2.5px solid #2c1908;border-radius:5px;box-shadow:0 0 0 2px rgba(222,196,148,.4),0 2px 0 rgba(40,22,8,.65),0 8px 18px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,236,200,.35),inset 0 -2px 0 rgba(40,22,8,.45);pointer-events:auto}
+#hotbar::before,#hotbar::after{display:none}
+.slot{position:relative;width:54px;height:54px;border-radius:2px;background:linear-gradient(180deg,#e4cfa2 0%,#d8c08f 55%,#c9ad78 100%);border:2px solid #4a2c12;box-shadow:inset 0 2px 0 rgba(255,255,255,.4),inset 0 -2px 0 rgba(70,42,16,.34),inset 2px 0 0 rgba(255,255,255,.14),0 1px 0 rgba(20,10,4,.55);display:flex;align-items:center;justify-content:center;transition:transform .1s ease,border-color .1s ease,box-shadow .1s ease}
+.slot.empty{background:linear-gradient(180deg,#c1a474,#b39463);box-shadow:inset 0 3px 5px rgba(40,24,8,.5),inset 0 -1px 0 rgba(255,240,210,.16);pointer-events:none}
 .slot svg{width:36px;height:36px;filter:drop-shadow(0 1px 1px rgba(60,36,16,.35))}
 .slot img.ic{width:36px;height:36px;filter:drop-shadow(0 1px 1px rgba(60,36,16,.35))}
 .slot .k{position:absolute;left:4px;top:2px;font-size:10px;font-weight:800;color:#6b4a24}
 .slot .nm{display:none;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% + 7px);white-space:nowrap;font-size:11px;font-weight:700;color:var(--cream);text-shadow:0 1px 2px rgba(0,0,0,.85);background:rgba(28,18,9,.6);padding:1px 8px;border-radius:4px}
-.slot.sel{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold),inset 0 2px 0 rgba(255,255,255,.35),0 0 14px rgba(255,214,120,.55);transform:translateY(-4px);background:linear-gradient(180deg,#eddaa9,#d6bc88)}
+.slot.sel{border-color:#ffe9b0;box-shadow:0 0 0 2px #ffe9b0,inset 0 2px 0 rgba(255,255,255,.5),0 0 14px rgba(255,220,130,.6);transform:translateY(-4px);background:linear-gradient(180deg,#f4e2b2 0%,#e5cc99 55%,#d4b882 100%)}
 .slot.sel .nm{display:block}
 .slot.locked svg,.slot.locked img.ic{opacity:.3;filter:grayscale(1)}
 .slot.locked img.ic{opacity:.3;filter:grayscale(1)}
@@ -166,9 +165,10 @@ body.touch .daychip svg{width:15px;height:15px}
 body.touch .daychip img.ic{width:15px;height:15px}
 body.touch #toasts{left:calc(12px + var(--sal));top:calc(134px + env(safe-area-inset-top,0px));bottom:auto}
 body.touch #hotbar{bottom:calc(8px + env(safe-area-inset-bottom,0px));padding:4px 6px;gap:4px}
-body.touch .slot{width:48px;height:48px}
-body.touch .slot svg{width:31px;height:31px}
-body.touch .slot img.ic{width:31px;height:31px}
+body.touch .slot{width:43px;height:43px}
+body.touch #hotbar{gap:3px;padding:4px 6px}
+body.touch .slot svg{width:29px;height:29px}
+body.touch .slot img.ic{width:29px;height:29px}
 /* 触屏：建造菜单右移避让左下摇杆；放置条收窄并隐藏材料行，不压住摇杆与使用键 */
 body.touch #buildSheet:not(.placing){left:60%}
 body.touch #buildSheet.placing{left:58%;bottom:88px}
@@ -290,6 +290,7 @@ body.touch #hud.sheet-on #dockBtn{bottom:168px}
 .act-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 
 /* 狭屏：制作界面上下两行（上：分类+配方+需求；下：INVENTORY） */
+@media (max-width:480px){ body.touch #hotbar{gap:2px;padding:3px 4px} body.touch .slot{width:31px;height:31px} body.touch .slot img.ic{width:22px;height:22px} body.touch .slot .k{font-size:7px;left:2px;top:0} }
 @media (max-width:720px){
   .modal-card.craft-layout{width:97vw;height:min(720px,94vh);grid-template-columns:40px minmax(0,1.08fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;grid-template-areas:"cat rp dt" "inv inv inv";gap:6px;justify-content:stretch}
   .cat-btn{width:38px;height:38px}

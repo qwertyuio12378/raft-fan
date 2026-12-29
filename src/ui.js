@@ -95,14 +95,20 @@ export class UI {
   // ------------------------------------------------------------ 构建固定 DOM
   buildHotbar() {
     this.slots = {};
-    this.el.hotbar.innerHTML = TOOLS.map((t, i) => `
-      <button class="slot" data-tool="${t.id}">
+    // 仿 Raft 官方快捷栏：10 格木框米色方格（前 4 格为工具槽，其余为空槽）
+    const slotHTML = [];
+    for (let i = 0; i < 10; i++) {
+      const t = TOOLS[i];
+      if (!t) { slotHTML.push('<div class="slot empty" aria-hidden="true"></div>'); continue; }
+      slotHTML.push(`<button class="slot" data-tool="${t.id}">
         ${icon(t.icon)}
         <span class="k">${i + 1}</span>
         <span class="nm">${t.name}</span>
         <span class="lock hidden">${icon('lock')}</span>
-      </button>`).join('');
-    this.el.hotbar.querySelectorAll('.slot').forEach((b) => {
+      </button>`);
+    }
+    this.el.hotbar.innerHTML = slotHTML.join('');
+    this.el.hotbar.querySelectorAll('.slot[data-tool]').forEach((b) => {
       this.slots[b.dataset.tool] = b;
       b.addEventListener('click', () => {
         this.audio.init(); this.audio.play('click');

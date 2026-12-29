@@ -4,8 +4,14 @@
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - 在线试玩：https://qwertyuio12378.github.io/raft-fan/
-- Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.4.0.apk
-- 版本：v1.4.0（versionCode 6，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线）
+- Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.5.0.apk
+- 版本：v1.5.0（versionCode 7，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线）
+
+## v1.5.0 建筑细节重做 + Raft 官方 10 格快捷栏 + 画质再提升
+
+- 建筑模型全部重做细节：净水器（双拼板底座/垫梁、四立柱 + 上下横梁框 + X 形斜撑、8 个关节多圈绑绳与挂绳圈、车削玻璃罐 + 金属箍环 + 天然淡水、漏斗内外双面 + 滤布、石砌炉膛 + 焦炭 + 铁栅炉门 + 木炉盖、铜管阀门 + 木桶、侧挂帆布）；烤架（外撇四腿 + 上下框 + 四面斜撑 + 右侧搁板 + 8 处绑绳、两圈石灶 + 炭火床 + 焦木、炉框 + 纵横烤网 + 提手木握把、余烬发光）；收集网（带球帽圆木立柱 + 顶底梁 + 斜撑 + 托板、绑绳 + 红浮标、三片弧形网兜）；木筏地基新增钉帽与绑绳绳结细节。
+- 快捷栏改为 Raft 官方样式：底部一条木板横条内嵌 10 格米色方格（前 4 格为工具槽，后 6 格为空槽，选中格金框上浮并显示名称），去掉旧版两端疙瘩装饰。
+- 画质再提升：后期管线改用 4x MSAA 半浮点渲染目标（WebGL2）消除锯齿；贴图各向异性过滤提升至设备上限（最高 8x）；甲板贴图 1024、木纹/甲板/岩石法线 512；自适应分辨率下限提高到 0.78；金属反光去掉偏蓝、蒸汽/烟雾与水花粒子收敛更自然。
 
 ## v1.4.0 写实物品图标 + 官方 Raft 物品栏 + 写实画质
 - 全部 25 个物品/工具/建筑图标改为 AI 生成的写实厚涂手绘图标（160px WebP 内嵌，离线可用），替换原扁平 SVG 符号。
@@ -73,7 +79,7 @@
 
 ```
 index.html              单文件成品（游戏本体，已内联 Three.js 与全部代码）
-raft-fan-v1.4.0.apk     Android 安装包（WebView 离线壳 + 同一份 index.html）
+raft-fan-v1.5.0.apk     Android 安装包（WebView 离线壳 + 同一份 index.html）
 src/                    源码（config / textures / world / models / fx / audio / game / ui / main）
 build.mjs               esbuild 打包并内联为单文件 index.html
 android/                Android 壳工程（MainActivity.java、资源、图标、build_apk.sh）
@@ -85,5 +91,5 @@ tests/                  Playwright 无头自动化测试与截图脚本
 ```bash
 npm install          # three / esbuild / playwright-core
 node build.mjs       # 生成 index.html
-bash android/build_apk.sh   # 生成 raft-fan-v1.4.0.apk（需要 Android SDK 34 build-tools 与 JDK 17）
+bash android/build_apk.sh   # 生成 raft-fan-v1.5.0.apk（需要 Android SDK 34 build-tools 与 JDK 17）
 ```

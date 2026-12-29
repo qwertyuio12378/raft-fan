@@ -1,6 +1,6 @@
 // 海洋世界：程序化天空（太阳/月亮/银河/流星/双层云）、高细节海面着色器、昼夜光照、海鸥
 import * as THREE from 'three';
-import { makeTextures } from './textures.js';
+import { makeTextures, setMaxAniso } from './textures.js';
 
 const WAVE_GLSL = /* glsl */`
 float waveH(vec2 p, float t) {
@@ -52,6 +52,7 @@ const PAL = {
 };
 
 export function createWorld(scene, renderer, quality) {
+  setMaxAniso(renderer.capabilities.getMaxAnisotropy());
   const T = makeTextures();
 
   // ---------------- 天空穹顶 ----------------

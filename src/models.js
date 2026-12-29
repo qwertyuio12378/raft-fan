@@ -34,6 +34,16 @@ function sph(r, o, col, ws = 10, hs = 8) {
   return tint(g, ...(col || [1, 1, 1]));
 }
 function merge(list) { return mergeGeometries(list, false); }
+function tor(r, tube, o, col, rs = 7, ts = 14) {
+  const g = new THREE.TorusGeometry(r, tube, rs, ts);
+  xf(g, o || {});
+  return tint(g, ...(col || [1, 1, 1]));
+}
+function ropeWrap(x, y, z, r, col, n = 2, h = 0.07) {
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(cyl(r, r, h, 10, { x, y: y + (i - (n - 1) / 2) * h * 0.92, z }, col || [1, 0.93, 0.8]));
+  return out;
+}
 
 function mulberry(seed) {
   let a = seed >>> 0;
@@ -80,8 +90,8 @@ export function createMaterials(T) {
   M.rock = new THREE.MeshStandardMaterial({ map: T.rock, color: 0xd2cbc0, roughness: 0.93, flatShading: true, normalMap: T.rockN, normalScale: N2(0.85) });
   M.rockVert = new THREE.MeshStandardMaterial({ map: T.rock, vertexColors: true, roughness: 0.9, flatShading: true, normalMap: T.rockN, normalScale: N2(0.8) });
   M.rockVC = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, flatShading: true });
-  M.metal = new THREE.MeshStandardMaterial({ map: T.metal, color: 0xd6d8da, roughness: 0.44, metalness: 0.55, normalMap: T.metalN, normalScale: N2(0.45), envMapIntensity: 0.6 });
-  M.metalPlain = new THREE.MeshStandardMaterial({ color: 0xc2c6c9, roughness: 0.4, metalness: 0.55, envMapIntensity: 0.6 });
+  M.metal = new THREE.MeshStandardMaterial({ map: T.metal, color: 0xcdc9c2, roughness: 0.5, metalness: 0.42, normalMap: T.metalN, normalScale: N2(0.45), envMapIntensity: 0.45 });
+  M.metalPlain = new THREE.MeshStandardMaterial({ color: 0xb9b6b0, roughness: 0.46, metalness: 0.42, envMapIntensity: 0.45 });
   M.barrel = new THREE.MeshStandardMaterial({ map: T.barrel, roughness: 0.4, metalness: 0.25, normalMap: T.barrelN, normalScale: N2(0.5), envMapIntensity: 0.9 });
   M.plastic = new THREE.MeshStandardMaterial({ color: 0xf1f6fa, roughness: 0.3 });
   M.plasticBlue = new THREE.MeshStandardMaterial({ color: 0x2f7fd6, roughness: 0.34 });
@@ -92,7 +102,7 @@ export function createMaterials(T) {
   M.dark = new THREE.MeshStandardMaterial({ color: 0x2a1a0e, roughness: 1.0 });
   M.hole = new THREE.MeshStandardMaterial({ color: 0x10222e, roughness: 0.9 });
   M.glass = new THREE.MeshPhongMaterial({ color: 0xcfeaff, transparent: true, opacity: 0.24, shininess: 160, depthWrite: false, specular: 0xffffff });
-  M.water = new THREE.MeshStandardMaterial({ color: 0x2fa8e0, emissive: 0x0b4c78, emissiveIntensity: 0.55, roughness: 0.25 });
+  M.water = new THREE.MeshStandardMaterial({ color: 0x7fc0d6, emissive: 0x0d3342, emissiveIntensity: 0.3, roughness: 0.12, metalness: 0.0, transparent: true, opacity: 0.72 });
   M.ember = new THREE.MeshStandardMaterial({ color: 0xff8a36, emissive: 0xff5a14, emissiveIntensity: 1.25, roughness: 1 });
   M.coal = new THREE.MeshStandardMaterial({ color: 0x1d1613, emissive: 0xff4a12, emissiveIntensity: 0.85, roughness: 0.95, flatShading: true });
   M.net = new THREE.MeshStandardMaterial({ map: T.net, transparent: true, alphaTest: 0.25, side: THREE.DoubleSide, roughness: 1, color: 0xe9d2a4 });
@@ -101,6 +111,7 @@ export function createMaterials(T) {
   M.coconut = new THREE.MeshStandardMaterial({ color: 0x7a4f2c, roughness: 0.85 });
   M.skin = new THREE.MeshStandardMaterial({ color: 0xd9a179, roughness: 0.72 });
   M.cloth = new THREE.MeshStandardMaterial({ color: 0x4d7d88, roughness: 0.92 });
+  M.canvas = new THREE.MeshStandardMaterial({ color: 0x8f7550, roughness: 0.96, side: THREE.DoubleSide, normalMap: T.sandN, normalScale: N2(0.35) });
   return M;
 }
 
@@ -151,6 +162,11 @@ export function createTileGeometries(M) {
       fixed.push(cyl(0.046, 0.046, 0.06, 7, { x: sx + 0.26, y: 0.022, z: sz, rz: Math.PI / 2 }, [0.86, 0.72, 0.5]));
     }
   }
+  // 钉帽（每块木板两端）+ 绳结（绑绳交叉点）
+  for (const px of [-0.78, -0.39, 0.005, 0.395, 0.78]) {
+    for (const pz of [-0.78, 0.78]) fixed.push(cyl(0.021, 0.021, 0.014, 6, { x: px, y: 0.004, z: pz }, [0.3, 0.28, 0.26]));
+  }
+  for (const sx of [-0.7, 0, 0.7]) for (const sz of [-0.56, 0.56]) fixed.push(sph(0.05, { x: sx, y: 0.03, z: sz }, [0.92, 0.8, 0.6], 8, 6));
   const hole = box(0.86, 0.03, 1.9, { y: -0.115 }, [1, 1, 1]);
   const geos = {};
   const keeps = { intact: [0, 1, 2, 3, 4], bite1: [0, 1, 2, 4], bite2: [0, 2, 4] };
@@ -174,33 +190,47 @@ export function createTileMesh(geos, bites, mat) {
 // ============================================================ 设施：净水器 / 烤架 / 收集网
 export function makePurifier(M) {
   const g = new THREE.Group();
-  const woodParts = [
-    box(0.96, 0.13, 0.76, { y: 0.065 }, [0.92, 0.86, 0.8]),
-    box(0.1, 0.09, 0.78, { y: 0.16, z: 0 }, [0.78, 0.72, 0.66]),
-    box(0.08, 0.94, 0.08, { x: -0.4, y: 0.6, z: -0.3 }, [1.02, 0.96, 0.9]),
-    box(0.08, 0.94, 0.08, { x: 0.4, y: 0.6, z: -0.3 }, [0.95, 0.89, 0.83]),
-    box(0.08, 0.94, 0.08, { x: -0.4, y: 0.6, z: 0.3 }, [0.95, 0.89, 0.83]),
-    box(0.08, 0.94, 0.08, { x: 0.4, y: 0.6, z: 0.3 }, [1.04, 0.98, 0.92]),
-    // 顶部横梁
-    box(0.94, 0.09, 0.09, { y: 1.1, z: -0.3 }, [0.95, 0.9, 0.84]),
-    box(0.94, 0.09, 0.09, { y: 1.1, z: 0.3 }, [1.0, 0.94, 0.88]),
-    box(0.09, 0.09, 0.7, { x: -0.4, y: 1.1 }, [0.95, 0.9, 0.84]),
-    box(0.09, 0.09, 0.7, { x: 0.4, y: 1.1 }, [0.95, 0.9, 0.84]),
-    // 底部横撑与斜撑
-    box(0.86, 0.07, 0.07, { y: 0.24, z: -0.3 }, [0.86, 0.8, 0.74]),
-    box(0.86, 0.07, 0.07, { y: 0.24, z: 0.3 }, [0.86, 0.8, 0.74]),
-    box(0.07, 0.07, 0.66, { x: 0.4, y: 0.3 }, [0.84, 0.78, 0.72]),
-  ];
-  const woodMesh = new THREE.Mesh(merge(woodParts), M.wood);
+  const wood = [];
+  // 底座平台 + 两根垫梁 + 面板拼条
+  wood.push(box(0.98, 0.09, 0.84, { y: 0.075 }, [0.9, 0.84, 0.78]));
+  wood.push(box(0.98, 0.075, 0.075, { y: 0.035, z: -0.33 }, [0.8, 0.74, 0.68]));
+  wood.push(box(0.98, 0.075, 0.075, { y: 0.035, z: 0.33 }, [0.82, 0.76, 0.7]));
+  wood.push(box(0.3, 0.026, 0.78, { x: -0.3, y: 0.132 }, [1.02, 0.95, 0.88]));
+  wood.push(box(0.3, 0.026, 0.78, { x: 0.3, y: 0.132 }, [0.94, 0.88, 0.82]));
+  // 四根立柱（略收口的圆木）
+  for (const sx of [-0.41, 0.41]) for (const sz of [-0.31, 0.31]) {
+    wood.push(cyl(0.036, 0.046, 1.02, 8, { x: sx, y: 0.62, z: sz }, [sx < 0 ? 1.0 : 0.94, 0.93, 0.87]));
+  }
+  // 顶部横梁框 + 中层横档
+  wood.push(box(0.94, 0.075, 0.075, { y: 1.13, z: -0.31 }, [0.96, 0.9, 0.84]));
+  wood.push(box(0.94, 0.075, 0.075, { y: 1.13, z: 0.31 }, [1.0, 0.94, 0.88]));
+  wood.push(box(0.075, 0.075, 0.68, { x: -0.41, y: 1.13 }, [0.96, 0.9, 0.84]));
+  wood.push(box(0.075, 0.075, 0.68, { x: 0.41, y: 1.13 }, [0.96, 0.9, 0.84]));
+  wood.push(box(0.88, 0.055, 0.055, { y: 0.3, z: -0.31 }, [0.86, 0.8, 0.74]));
+  wood.push(box(0.88, 0.055, 0.055, { y: 0.3, z: 0.31 }, [0.86, 0.8, 0.74]));
+  wood.push(box(0.055, 0.055, 0.64, { x: -0.41, y: 0.3 }, [0.86, 0.8, 0.74]));
+  wood.push(box(0.055, 0.055, 0.64, { x: 0.41, y: 0.3 }, [0.86, 0.8, 0.74]));
+  // 斜撑（背面两根 X 形 + 左右各一根）
+  wood.push(box(0.042, 0.92, 0.042, { x: 0, y: 0.7, z: -0.31, rz: 0.72 }, [0.84, 0.78, 0.72]));
+  wood.push(box(0.042, 0.92, 0.042, { x: 0, y: 0.7, z: -0.31, rz: -0.72 }, [0.88, 0.82, 0.76]));
+  wood.push(box(0.042, 0.86, 0.042, { x: -0.41, y: 0.68, z: 0, rx: 0.62 }, [0.84, 0.78, 0.72]));
+  wood.push(box(0.042, 0.86, 0.042, { x: 0.41, y: 0.68, z: 0, rx: -0.62 }, [0.88, 0.82, 0.76]));
+  // 内置搁板（三条木板）
+  for (let i = -1; i <= 1; i++) wood.push(box(0.66, 0.03, 0.19, { y: 0.2, z: i * 0.21 }, [0.95, 0.88, 0.8]));
+  const woodMesh = new THREE.Mesh(merge(wood), M.wood);
   woodMesh.castShadow = true; woodMesh.receiveShadow = true;
   g.add(woodMesh);
 
-  // 关节绑绳
+  // 关节绑绳（每个节点 3 圈）
   const ropeParts = [];
-  for (const sx of [-0.4, 0.4]) for (const sz of [-0.3, 0.3]) {
-    ropeParts.push(cyl(0.068, 0.068, 0.09, 8, { x: sx, y: 1.1, z: sz }, [1, 0.92, 0.78]));
-    ropeParts.push(cyl(0.068, 0.068, 0.09, 8, { x: sx, y: 0.19, z: sz }, [1, 0.92, 0.78]));
+  for (const sx of [-0.41, 0.41]) for (const sz of [-0.31, 0.31]) {
+    ropeParts.push(...ropeWrap(sx, 1.1, sz, 0.062, [1, 0.92, 0.78], 3, 0.05));
+    ropeParts.push(...ropeWrap(sx, 0.26, sz, 0.062, [1, 0.92, 0.78], 2, 0.05));
+    ropeParts.push(...ropeWrap(sx, 0.33, sz, 0.056, [0.95, 0.86, 0.72], 1, 0.045));
   }
+  // 侧边挂着的绳圈
+  ropeParts.push(tor(0.1, 0.022, { x: -0.47, y: 0.72, z: 0.1, ry: Math.PI / 2 }, [0.95, 0.86, 0.72], 7, 16));
+  ropeParts.push(tor(0.085, 0.02, { x: -0.47, y: 0.7, z: 0.1, ry: Math.PI / 2 }, [0.88, 0.78, 0.62], 7, 16));
   const ropeMesh = new THREE.Mesh(merge(ropeParts), M.rope);
   ropeMesh.castShadow = true; g.add(ropeMesh);
 
@@ -208,43 +238,98 @@ export function makePurifier(M) {
   const jugPts = [];
   const prof = [[0.0, 0.14], [0.24, 0.14], [0.27, 0.2], [0.275, 0.62], [0.25, 0.74], [0.13, 0.82], [0.125, 0.88], [0.0, 0.88]];
   for (const [r, y] of prof) jugPts.push(new THREE.Vector2(r, y));
-  const jugGeo = new THREE.LatheGeometry(jugPts, 20);
+  const jugGeo = new THREE.LatheGeometry(jugPts, 24);
   const glass = new THREE.Mesh(jugGeo, M.glass);
   glass.position.set(0, 0.13, 0);
   g.add(glass);
-  // 水位线环
-  const rim1 = new THREE.Mesh(new THREE.TorusGeometry(0.128, 0.02, 6, 20), M.metalPlain);
+  // 罐口金属环 + 罐身箍环
+  const rim1 = new THREE.Mesh(new THREE.TorusGeometry(0.128, 0.02, 8, 22), M.metalPlain);
   rim1.rotation.x = Math.PI / 2; rim1.position.set(0, 1.01, 0); g.add(rim1);
-  // 内部水柱（height ≈ 0.64，水位由 scale 控制）
-  const water = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.24, 0.6, 18), M.water);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.279, 0.011, 6, 26), M.metalPlain);
+  band.rotation.x = Math.PI / 2; band.position.set(0, 0.62, 0); g.add(band);
+  // 内部水柱
+  const water = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.24, 0.6, 20), M.water);
   water.position.set(0, 0.13 + 0.32, 0); water.scale.y = 0.02; water.userData.baseY = 0.45;
   g.add(water);
-  // 漏斗（内外双面）
+  // 漏斗（内外双面）+ 边沿 + 漏嘴
   const funnelMat = M.metalPlain.clone();
   funnelMat.side = THREE.DoubleSide;
-  funnelMat.color = new THREE.Color(0x9fb1bc);
-  const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.14, 0.28, 20, 1, true), funnelMat);
+  funnelMat.color = new THREE.Color(0xa9b7c0);
+  const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.14, 0.28, 24, 1, true), funnelMat);
   funnel.position.set(0, 1.0, 0);
   funnel.castShadow = true; g.add(funnel);
-  const funnelRim = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.018, 6, 22), M.metalPlain);
+  const funnelRim = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.018, 8, 26), M.metalPlain);
   funnelRim.rotation.x = Math.PI / 2; funnelRim.position.set(0, 1.14, 0); g.add(funnelRim);
-  const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.16, 10), M.metalPlain);
+  const funnelIn = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.12, 0.2, 20, 1, true), funnelMat);
+  funnelIn.position.set(0, 1.03, 0); g.add(funnelIn);
+  const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.16, 12), M.metalPlain);
   spout.position.set(0, 0.9, 0); g.add(spout);
-  // 炉膛（石砌 + 铁栅 + 余烬）
-  const firebox = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.32), M.rock);
-  firebox.position.set(0, 0.27, 0.36); firebox.castShadow = true; g.add(firebox);
-  const ember = new THREE.Mesh(new THREE.CircleGeometry(0.115, 14), M.ember.clone());
-  ember.position.set(0, 0.26, 0.523); ember.visible = false; g.add(ember);
-  const fireTop = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.03, 12), M.metalPlain);
-  fireTop.position.set(0, 0.43, 0.36); g.add(fireTop);
-  // 侧面铜管
-  const pipe = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.026, 7, 14, Math.PI), M.metalPlain);
+  // 滤布/滤芯（漏斗内）
+  const filter = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.13, 0.06, 18), M.canvas);
+  filter.position.set(0, 1.01, 0); g.add(filter);
+
+  // 炉膛：石砌炉圈 + 炭块 + 铁栅 + 余烬
+  const fireParts = [];
+  const fr = mulberry(41);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const s = 0.07 + fr() * 0.022;
+    fireParts.push(tint(new THREE.DodecahedronGeometry(s, 0), 0.17 + fr() * 0.07, 0.16 + fr() * 0.06, 0.145 + fr() * 0.05)
+      .rotateY(fr() * 3).translate(Math.cos(a) * 0.15, 0.215 + fr() * 0.03, 0.38 + Math.sin(a) * 0.13));
+  }
+  for (let i = 0; i < 5; i++) {
+    const a = i * 2.1;
+    fireParts.push(tint(new THREE.DodecahedronGeometry(0.045, 0), 0.19 + fr() * 0.06, 0.175 + fr() * 0.05, 0.155 + fr() * 0.045)
+      .rotateY(fr() * 3).translate(Math.cos(a) * 0.09, 0.255, 0.38 + Math.sin(a) * 0.07));
+  }
+  const firebox = new THREE.Mesh(merge(fireParts), M.rockVC);
+  firebox.castShadow = true; firebox.receiveShadow = true; g.add(firebox);
+  // 炉内炭块（不发光）
+  const charParts = [];
+  for (let i = 0; i < 4; i++) charParts.push(tint(new THREE.DodecahedronGeometry(0.035 + fr() * 0.012, 0), 0.24, 0.2, 0.18).translate(-0.07 + i * 0.05, 0.245, 0.39 + (i % 2) * 0.03));
+  const charMail = new THREE.Mesh(merge(charParts), M.rockVC); g.add(charMail);
+  // 炉门铁栅（3 竖 + 1 横）
+  const grateParts = [];
+  for (let i = -1; i <= 1; i++) grateParts.push(box(0.016, 0.16, 0.016, { x: i * 0.055, y: 0.215, z: 0.515 }, [0.9, 0.93, 0.96]));
+  grateParts.push(box(0.15, 0.016, 0.016, { y: 0.29, z: 0.515 }, [0.9, 0.93, 0.96]));
+  grateParts.push(box(0.15, 0.016, 0.016, { y: 0.14, z: 0.515 }, [0.9, 0.93, 0.96]));
+  const grateMesh = new THREE.Mesh(merge(grateParts), M.metal); g.add(grateMesh);
+  const ember = new THREE.Mesh(new THREE.CircleGeometry(0.1, 14), M.ember.clone());
+  ember.position.set(0, 0.24, 0.517); ember.visible = false; g.add(ember);
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 0.2), M.woodPlain);
+  lid.position.set(0, 0.345, 0.38); lid.rotation.y = 0.04; lid.castShadow = true; g.add(lid);
+
+  // 侧面铜管 + 阀门轮
+  const pipe = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.024, 8, 16, Math.PI), M.metalPlain);
   pipe.position.set(-0.43, 0.52, 0); pipe.rotation.y = Math.PI / 2; g.add(pipe);
-  const pipe2 = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.18, 8), M.metalPlain);
+  const pipe2 = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.18, 10), M.metalPlain);
   pipe2.position.set(-0.43, 0.69, 0); g.add(pipe2);
-  // 接水小杯
-  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.055, 0.1, 10), M.woodLight);
-  cup.position.set(0.22, 0.18, 0.39); cup.castShadow = true; g.add(cup);
+  const valve = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 6, 14), M.metalPlain);
+  valve.position.set(-0.43, 0.78, 0.05); valve.rotation.y = Math.PI / 2; g.add(valve);
+
+  // 接水木桶（带两道铁箍和提手）
+  const bucketParts = [
+    cyl(0.105, 0.085, 0.16, 14, { x: 0.24, y: 0.23, z: 0.2 }, [0.98, 0.9, 0.8], true),
+    cyl(0.088, 0.088, 0.02, 14, { x: 0.24, y: 0.16, z: 0.2 }, [0.9, 0.82, 0.72]),
+    tor(0.1, 0.012, { x: 0.24, y: 0.29, z: 0.2, rx: Math.PI / 2 }, [0.78, 0.8, 0.82], 6, 16),
+    tor(0.09, 0.012, { x: 0.24, y: 0.19, z: 0.2, rx: Math.PI / 2 }, [0.78, 0.8, 0.82], 6, 16),
+    tor(0.095, 0.011, { x: 0.24, y: 0.31, z: 0.2, rx: 0.1, rz: 0.02 }, [0.95, 0.86, 0.72], 6, 16, 10),
+  ];
+  const bucket = new THREE.Mesh(merge(bucketParts), M.wood);
+  bucket.castShadow = true; g.add(bucket);
+
+  // 左侧挂着的帆布
+  const clothGeo = new THREE.PlaneGeometry(0.36, 0.56, 6, 8);
+  const cpos = clothGeo.attributes.position;
+  for (let i = 0; i < cpos.count; i++) {
+    const x = cpos.getX(i), y = cpos.getY(i);
+    cpos.setZ(i, Math.sin(x * 14 + y * 4) * 0.03 + Math.sin(y * 9) * 0.02);
+    cpos.setX(i, x + Math.sin(y * 6) * 0.02);
+  }
+  clothGeo.computeVertexNormals();
+  const cloth = new THREE.Mesh(clothGeo, M.canvas);
+  cloth.position.set(-0.488, 0.68, 0.06); cloth.rotation.y = -Math.PI / 2;
+  cloth.castShadow = true; g.add(cloth);
 
   g.userData = { water, ember, firebox };
   return g;
@@ -253,57 +338,85 @@ export function makePurifier(M) {
 export function makeGrill(M) {
   const g = new THREE.Group();
   const parts = [];
-  for (const sx of [-0.38, 0.38]) for (const sz of [-0.26, 0.26]) {
-    parts.push(cyl(0.034, 0.046, 0.68, 7, { x: sx, y: 0.34, z: sz }, [0.82, 0.74, 0.66]));
-  }
-  parts.push(box(0.86, 0.055, 0.09, { y: 0.24, z: -0.26 }, [0.8, 0.72, 0.64]));
-  parts.push(box(0.86, 0.055, 0.09, { y: 0.24, z: 0.26 }, [0.8, 0.72, 0.64]));
-  parts.push(box(0.09, 0.055, 0.6, { x: -0.38, y: 0.24 }, [0.78, 0.7, 0.62]));
-  parts.push(box(0.09, 0.055, 0.6, { x: 0.38, y: 0.24 }, [0.82, 0.74, 0.66]));
+  // 四条腿（微外撇）+ 上下框 + X 斜撑
+  const legs = [[-0.4, -0.28, 0.05, 0.05], [0.4, -0.28, -0.05, 0.05], [-0.4, 0.28, 0.05, -0.05], [0.4, 0.28, -0.05, -0.05]];
+  for (const [x, z, rz, rx] of legs) parts.push(cyl(0.032, 0.046, 0.78, 9, { x, y: 0.38, z, rz, rx }, [0.86, 0.78, 0.7]));
+  parts.push(box(0.92, 0.07, 0.07, { y: 0.75, z: -0.29 }, [0.94, 0.87, 0.8]));
+  parts.push(box(0.92, 0.07, 0.07, { y: 0.75, z: 0.29 }, [0.98, 0.9, 0.84]));
+  parts.push(box(0.07, 0.07, 0.64, { x: -0.42, y: 0.75 }, [0.94, 0.87, 0.8]));
+  parts.push(box(0.07, 0.07, 0.64, { x: 0.42, y: 0.75 }, [0.94, 0.87, 0.8]));
+  parts.push(box(0.86, 0.055, 0.055, { y: 0.22, z: -0.29 }, [0.84, 0.76, 0.68]));
+  parts.push(box(0.86, 0.055, 0.055, { y: 0.22, z: 0.29 }, [0.84, 0.76, 0.68]));
+  parts.push(box(0.055, 0.055, 0.6, { x: -0.4, y: 0.22 }, [0.84, 0.76, 0.68]));
+  parts.push(box(0.055, 0.055, 0.6, { x: 0.4, y: 0.22 }, [0.84, 0.76, 0.68]));
+  // 左右 + 背面斜撑
+  parts.push(box(0.042, 0.66, 0.042, { x: -0.41, y: 0.48, z: -0.28, rx: 0.72 }, [0.82, 0.74, 0.66]));
+  parts.push(box(0.042, 0.66, 0.042, { x: -0.41, y: 0.48, z: 0.28, rx: -0.72 }, [0.82, 0.74, 0.66]));
+  parts.push(box(0.042, 0.66, 0.042, { x: 0.41, y: 0.48, z: -0.28, rx: 0.72 }, [0.82, 0.74, 0.66]));
+  parts.push(box(0.042, 0.66, 0.042, { x: 0.41, y: 0.48, z: 0.28, rx: -0.72 }, [0.82, 0.74, 0.66]));
+  parts.push(box(0.82, 0.042, 0.042, { y: 0.48, z: -0.3, rz: 0.72 }, [0.8, 0.72, 0.64]));
+  parts.push(box(0.82, 0.042, 0.042, { y: 0.48, z: -0.3, rz: -0.72 }, [0.82, 0.74, 0.66]));
+  // 右侧小搁板 + 支架
+  parts.push(box(0.24, 0.032, 0.56, { x: 0.57, y: 0.56 }, [1.0, 0.92, 0.84]));
+  parts.push(box(0.032, 0.032, 0.5, { x: 0.47, y: 0.5, rz: 0.7 }, [0.86, 0.78, 0.7]));
+  parts.push(box(0.032, 0.032, 0.5, { x: 0.66, y: 0.5, rz: -0.7 }, [0.86, 0.78, 0.7]));
   const woodMesh = new THREE.Mesh(merge(parts), M.wood);
   woodMesh.castShadow = true; woodMesh.receiveShadow = true;
   g.add(woodMesh);
 
+  // 关节绑绳
+  const ropeParts = [];
+  for (const sx of [-0.42, 0.42]) for (const sz of [-0.29, 0.29]) {
+    ropeParts.push(...ropeWrap(sx, 0.73, sz, 0.058, [1, 0.92, 0.78], 3, 0.045));
+    ropeParts.push(...ropeWrap(sx, 0.23, sz, 0.054, [1, 0.92, 0.78], 2, 0.045));
+  }
+  const ropeMesh = new THREE.Mesh(merge(ropeParts), M.rope);
+  ropeMesh.castShadow = true; g.add(ropeMesh);
+
   // 石灶（两圈大小石块）
   const stones = [];
   const sr = mulberry(31);
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2 + 0.3;
-    const s = 0.13 + sr() * 0.045;
-    stones.push(tint(new THREE.DodecahedronGeometry(s, 0), 0.92 + sr() * 0.12, 0.85 + sr() * 0.1, 0.76 + sr() * 0.06).rotateY(sr() * 3).translate(Math.cos(a) * 0.3, 0.12 + sr() * 0.03, Math.sin(a) * 0.24));
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + 0.3;
+    const s = 0.12 + sr() * 0.045;
+    stones.push(tint(new THREE.DodecahedronGeometry(s, 1), 0.18 + sr() * 0.08, 0.165 + sr() * 0.07, 0.15 + sr() * 0.06).rotateY(sr() * 3).translate(Math.cos(a) * 0.3, 0.12 + sr() * 0.03, Math.sin(a) * 0.24));
   }
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + 0.8;
-    stones.push(tint(new THREE.DodecahedronGeometry(0.07, 0), 0.82 + sr() * 0.12, 0.76 + sr() * 0.1, 0.68 + sr() * 0.06).rotateY(sr() * 3).translate(Math.cos(a) * 0.23, 0.08, Math.sin(a) * 0.18));
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.8;
+    stones.push(tint(new THREE.DodecahedronGeometry(0.065, 0), 0.15 + sr() * 0.07, 0.14 + sr() * 0.06, 0.125 + sr() * 0.05).rotateY(sr() * 3).translate(Math.cos(a) * 0.22, 0.085, Math.sin(a) * 0.17));
   }
   const stoneMesh = new THREE.Mesh(merge(stones), M.rockVC);
   stoneMesh.castShadow = true; stoneMesh.receiveShadow = true; g.add(stoneMesh);
 
-  // 炭火床
+  // 炭火床 + 两根焦木
   const coals = [];
   const cr = mulberry(57);
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 16; i++) {
     const a = cr() * 6.28, d = cr() * 0.22;
-    coals.push(new THREE.DodecahedronGeometry(0.04 + cr() * 0.025, 0).rotateY(cr() * 3).translate(Math.cos(a) * d, 0.1 + cr() * 0.03, Math.sin(a) * d * 0.8));
+    coals.push(tint(new THREE.DodecahedronGeometry(0.04 + cr() * 0.025, 0), 0.3 + cr() * 0.1, 0.26 + cr() * 0.08, 0.22 + cr() * 0.06).rotateY(cr() * 3).translate(Math.cos(a) * d, 0.1 + cr() * 0.03, Math.sin(a) * d * 0.8));
   }
+  coals.push(tint(new THREE.CylinderGeometry(0.03, 0.036, 0.3, 7).toNonIndexed(), 0.3, 0.26, 0.22).rotateZ(Math.PI / 2).rotateY(0.4).translate(0.02, 0.115, 0.04));
+  coals.push(tint(new THREE.CylinderGeometry(0.026, 0.032, 0.26, 7).toNonIndexed(), 0.26, 0.22, 0.2).rotateZ(Math.PI / 2).rotateY(-0.5).translate(-0.03, 0.14, -0.06));
   const coalMat = M.coal.clone(); coalMat.emissiveIntensity = 0.0;
   const coalMesh = new THREE.Mesh(merge(coals), coalMat);
   coalMesh.visible = false; g.add(coalMesh);
 
-  // 烤炉与烤网
+  // 烤炉框 + 烤网（纵横铁丝 + 外框 + 提手）
   const grateParts = [
-    box(0.88, 0.11, 0.62, { y: 0.68 }, [0.5, 0.54, 0.58]),
-    box(0.92, 0.055, 0.065, { y: 0.76, z: -0.31 }, [0.92, 0.95, 0.97]),
-    box(0.92, 0.055, 0.065, { y: 0.76, z: 0.31 }, [0.92, 0.95, 0.97]),
-    box(0.065, 0.055, 0.64, { x: -0.45, y: 0.76 }, [0.92, 0.95, 0.97]),
-    box(0.065, 0.055, 0.64, { x: 0.45, y: 0.76 }, [0.92, 0.95, 0.97]),
+    box(0.92, 0.09, 0.66, { y: 0.67 }, [0.52, 0.56, 0.6]),
+    box(0.95, 0.055, 0.07, { y: 0.765, z: -0.32 }, [0.94, 0.96, 0.98]),
+    box(0.95, 0.055, 0.07, { y: 0.765, z: 0.32 }, [0.94, 0.96, 0.98]),
+    box(0.07, 0.055, 0.66, { x: -0.46, y: 0.765 }, [0.94, 0.96, 0.98]),
+    box(0.07, 0.055, 0.66, { x: 0.46, y: 0.765 }, [0.94, 0.96, 0.98]),
   ];
-  for (let i = 0; i < 9; i++) grateParts.push(box(0.03, 0.03, 0.58, { x: -0.38 + i * 0.095, y: 0.762 }, [0.86, 0.89, 0.92]));
+  for (let i = 0; i < 11; i++) grateParts.push(box(0.022, 0.022, 0.62, { x: -0.4 + i * 0.08, y: 0.762 }, [0.88, 0.9, 0.93]));
+  for (let i = 0; i < 5; i++) grateParts.push(box(0.86, 0.018, 0.018, { y: 0.748, z: -0.24 + i * 0.12 }, [0.84, 0.86, 0.9]));
   const grate = new THREE.Mesh(merge(grateParts), M.metal);
   grate.castShadow = true; g.add(grate);
-  // 手柄
-  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.02, 6, 12, Math.PI), M.metalPlain);
-  handle.position.set(0.48, 0.76, 0); handle.rotation.set(0, Math.PI / 2, -Math.PI / 2); g.add(handle);
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.019, 8, 16, Math.PI), M.metalPlain);
+  handle.position.set(0.5, 0.765, 0); handle.rotation.set(0, Math.PI / 2, -Math.PI / 2); g.add(handle);
+  const handleGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.16, 8), M.woodDark);
+  handleGrip.position.set(0.56, 0.845, 0); handleGrip.castShadow = true; g.add(handleGrip);
 
   const ember = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.42), M.ember.clone());
   ember.position.set(0, 0.6, 0); ember.visible = false; g.add(ember);
@@ -360,44 +473,62 @@ export function setFoodMeshState(mesh, state) {
 export function makeNet(M) {
   const g = new THREE.Group();
   const woodParts = [
-    box(0.075, 1.24, 0.075, { x: -0.62, y: 0.62, z: -0.3 }, [0.95, 0.9, 0.84]),
-    box(0.075, 1.24, 0.075, { x: 0.62, y: 0.62, z: -0.3 }, [1.0, 0.94, 0.88]),
-    box(1.36, 0.075, 0.075, { y: 1.24, z: -0.3 }, [0.98, 0.92, 0.86]),
-    box(1.36, 0.065, 0.065, { y: 0.12, z: -0.3 }, [0.9, 0.84, 0.78]),
-    // 斜撑
-    box(0.06, 0.9, 0.06, { x: -0.6, y: 0.6, z: 0, rx: 0.72 }, [0.86, 0.8, 0.74]),
-    box(0.06, 0.9, 0.06, { x: 0.6, y: 0.6, z: 0, rx: -0.72 }, [0.86, 0.8, 0.74]),
+    // 两根立柱（圆木带收口）+ 顶梁 + 底梁
+    cyl(0.05, 0.06, 1.34, 9, { x: -0.64, y: 0.68, z: -0.3 }, [0.98, 0.92, 0.86]),
+    cyl(0.05, 0.06, 1.34, 9, { x: 0.64, y: 0.68, z: -0.3 }, [1.02, 0.96, 0.9]),
+    sph(0.062, { x: -0.64, y: 1.36, z: -0.3 }, [0.94, 0.88, 0.82], 9, 7),
+    sph(0.062, { x: 0.64, y: 1.36, z: -0.3 }, [0.94, 0.88, 0.82], 9, 7),
+    cyl(0.045, 0.045, 1.44, 9, { y: 1.3, z: -0.3, rz: Math.PI / 2 }, [0.98, 0.92, 0.86]),
+    cyl(0.042, 0.042, 1.4, 9, { y: 0.14, z: -0.3, rz: Math.PI / 2 }, [0.9, 0.84, 0.78]),
+    // 前后斜撑
+    box(0.055, 0.98, 0.055, { x: -0.61, y: 0.66, z: 0.04, rx: 0.66 }, [0.86, 0.8, 0.74]),
+    box(0.055, 0.98, 0.055, { x: 0.61, y: 0.66, z: 0.04, rx: -0.66 }, [0.86, 0.8, 0.74]),
+    // 底部托板
+    box(1.3, 0.04, 0.44, { y: 0.16, z: -0.27 }, [0.95, 0.88, 0.82]),
+    box(0.08, 0.05, 0.5, { x: -0.62, y: 0.155, z: -0.27 }, [0.82, 0.76, 0.7]),
+    box(0.08, 0.05, 0.5, { x: 0.62, y: 0.155, z: -0.27 }, [0.86, 0.8, 0.74]),
   ];
   const woodMesh = new THREE.Mesh(merge(woodParts), M.wood);
   woodMesh.castShadow = true; woodMesh.receiveShadow = true; g.add(woodMesh);
-  // 绑绳与浮标
+
+  // 绑绳 + 红色浮标 + 挂绳
   const ropeParts = [];
-  for (const sx of [-0.62, 0.62]) {
-    ropeParts.push(cyl(0.062, 0.062, 0.14, 8, { x: sx, y: 1.18, z: -0.3 }, [1, 0.92, 0.78]));
-    ropeParts.push(cyl(0.062, 0.062, 0.12, 8, { x: sx, y: 0.12, z: -0.3 }, [1, 0.92, 0.78]));
-    const buoy = new THREE.SphereGeometry(0.085, 10, 8);
-    buoy.translate(sx, 1.24, -0.3);
-    ropeParts.push(tint(buoy, 0.9, 0.42, 0.25));
+  for (const sx of [-0.64, 0.64]) {
+    ropeParts.push(...ropeWrap(sx, 1.26, -0.3, 0.068, [1, 0.92, 0.78], 3, 0.045));
+    ropeParts.push(...ropeWrap(sx, 0.17, -0.3, 0.068, [1, 0.92, 0.78], 2, 0.045));
+    const buoy = new THREE.SphereGeometry(0.075, 10, 8); buoy.translate(sx + (sx < 0 ? -0.05 : 0.05), 1.2, -0.2);
+    ropeParts.push(tint(buoy, 0.92, 0.38, 0.22));
   }
-  const ropeMesh = new THREE.Mesh(merge(ropeParts), new THREE.MeshStandardMaterial({ map: M.rope.map, vertexColors: true, roughness: 0.95 }));
+  // 网兜系绳（把网挂到顶梁上）
+  for (const x of [-0.36, 0, 0.36]) ropeParts.push(cyl(0.014, 0.014, 0.16, 6, { x, y: 1.22, z: -0.3 }, [0.95, 0.86, 0.72]));
+  const ropeMesh = new THREE.Mesh(merge(ropeParts), new THREE.MeshStandardMaterial({ color: 0xc9a468, vertexColors: true, roughness: 0.95 }));
   ropeMesh.castShadow = true; g.add(ropeMesh);
 
-  // 网兜：两片弯曲网面
-  const netGeo = new THREE.PlaneGeometry(1.2, 0.98, 6, 6);
+  // 网兜：两片弯曲网面（上宽下窄的兜形）
+  const netGeo = new THREE.PlaneGeometry(1.2, 1.02, 10, 8);
   const pos = netGeo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i);
-    const k = (y + 0.49) / 0.98;
-    pos.setZ(i, -0.14 - Math.sin(k * Math.PI) * 0.34);
-    pos.setX(i, x * (0.84 + 0.16 * k));
-    pos.setY(i, y + Math.sin(k * Math.PI) * -0.02);
+    const k = (y + 0.51) / 1.02;
+    const sag = Math.sin(k * Math.PI);
+    pos.setZ(i, -0.12 - sag * 0.36);
+    pos.setX(i, x * (0.86 + 0.14 * k));
+    pos.setY(i, y + sag * -0.03);
   }
   netGeo.computeVertexNormals();
   const net1 = new THREE.Mesh(netGeo, M.net);
-  net1.position.set(0, 0.66, 0.02); g.add(net1);
+  net1.position.set(0, 0.7, 0.02); g.add(net1);
   const net2 = new THREE.Mesh(netGeo, M.net);
   net2.rotation.y = Math.PI;
-  net2.position.set(0, 0.66, -0.62); g.add(net2);
+  net2.position.set(0, 0.7, -0.62); g.add(net2);
+  // 网底
+  const bottomGeo = new THREE.PlaneGeometry(1.06, 0.34, 6, 2);
+  const bpos = bottomGeo.attributes.position;
+  for (let i = 0; i < bpos.count; i++) bpos.setY(i, bpos.getY(i) - Math.cos(bpos.getX(i) * 1.1) * 0.03);
+  bottomGeo.computeVertexNormals();
+  const net3 = new THREE.Mesh(bottomGeo, M.net);
+  net3.rotation.x = -Math.PI / 2; net3.position.set(0, 0.26, -0.3); g.add(net3);
+
   // 网中捕获物
   const bundle = new THREE.Group();
   const bp = [];

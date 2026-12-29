@@ -98,7 +98,12 @@ const GradeShader = {
       gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
     }`,
 };
-const composer = new EffectComposer(renderer);
+// 后期管线使用 4x MSAA 的半浮点渲染目标（WebGL2），消除泛光/调色后处理的锯齿
+const msaaRT = new THREE.WebGLRenderTarget(window.innerWidth || 1280, window.innerHeight || 720, {
+  type: THREE.HalfFloatType,
+  samples: renderer.capabilities.isWebGL2 ? 4 : 0,
+});
+const composer = new EffectComposer(renderer, msaaRT);
 const renderPass = new RenderPass(scene, camera);
 composer.addPass(renderPass);
 const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.3, 0.55, 0.87);
@@ -176,7 +181,7 @@ function applyQuality(q, silent = false) {
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  const pr = Math.max(0.72, baseRatio * renderScale);
+  const pr = Math.max(0.78, baseRatio * renderScale);
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h, false);
   composer.setPixelRatio(pr);
@@ -288,8 +293,8 @@ function loop(now) {
       const avg = perfAcc / perfFrames;
       perfAcc = 0; perfFrames = 0;
       if (perfCooldown <= 0) {
-        if (avg > 1 / 24 && renderScale > 0.7) {
-          renderScale = Math.max(0.7, renderScale - 0.08);
+        if (avg > 1 / 24 && renderScale > 0.76) {
+          renderScale = Math.max(0.76, renderScale - 0.08);
           resize();
           perfCooldown = 1.2;
         } else if (avg < 1 / 48 && renderScale < 1) {
