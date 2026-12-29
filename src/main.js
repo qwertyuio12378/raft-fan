@@ -24,6 +24,28 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
+
+// 环境反射：把程序化天空/海面烘焙成等距柱状贴图再转 PMREM，金属与湿润表面获得真实天光反射
+(function setupEnvironment() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0.0, '#1f5cc4'); g.addColorStop(0.3, '#5b9de0'); g.addColorStop(0.48, '#cfe6f8');
+  g.addColorStop(0.515, '#8dbfd9'); g.addColorStop(0.62, '#1f5d97'); g.addColorStop(0.8, '#0b3a6b'); g.addColorStop(1.0, '#06244a');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 256);
+  const rg = ctx.createRadialGradient(350, 76, 0, 350, 76, 80);
+  rg.addColorStop(0, 'rgba(255,253,240,1)'); rg.addColorStop(0.1, 'rgba(255,245,210,0.92)'); rg.addColorStop(1, 'rgba(255,240,205,0)');
+  ctx.fillStyle = rg; ctx.fillRect(0, 0, 512, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const rt = pmrem.fromEquirectangular(tex);
+  scene.environment = rt.texture;
+  tex.dispose();
+  pmrem.dispose();
+})();
+
 const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.06, 700);
 scene.add(camera);
 
@@ -64,8 +86,8 @@ const GradeShader = {
       // 冷暗部 / 暖高光
       float sh = 1.0 - smoothstep(0.0, 0.48, l);
       float hi = smoothstep(0.52, 1.0, l);
-      c += vec3(-0.012, 0.006, 0.026) * sh;
-      c += vec3(0.028, 0.008, -0.02) * hi;
+      c += vec3(-0.008, 0.004, 0.016) * sh;
+      c += vec3(0.016, 0.005, -0.012) * hi;
       // 暗角
       vec2 q = vUv - 0.5;
       float v = smoothstep(0.86, 0.26, length(q * vec2(1.0, 1.22)));
@@ -138,13 +160,13 @@ function applyQuality(q, silent = false) {
   game.debrisBudget = q === 'low' ? 14 : 20;
   useComposer = q !== 'low' && !noPost;
   if (q === 'high') {
-    bloomPass.strength = 0.24; bloomPass.radius = 0.5; bloomPass.threshold = 0.9;
-    gradePass.uniforms.uSat.value = 1.12; gradePass.uniforms.uContrast.value = 1.07; gradePass.uniforms.uVignette.value = 0.28;
-    gradePass.uniforms.uSharp.value = 0.45;
+    bloomPass.strength = 0.22; bloomPass.radius = 0.46; bloomPass.threshold = 0.92;
+    gradePass.uniforms.uSat.value = 1.06; gradePass.uniforms.uContrast.value = 1.1; gradePass.uniforms.uVignette.value = 0.24;
+    gradePass.uniforms.uSharp.value = 0.5;
   } else if (q === 'medium') {
-    bloomPass.strength = 0.16; bloomPass.radius = 0.42; bloomPass.threshold = 0.92;
-    gradePass.uniforms.uSat.value = 1.08; gradePass.uniforms.uContrast.value = 1.05; gradePass.uniforms.uVignette.value = 0.25;
-    gradePass.uniforms.uSharp.value = 0.32;
+    bloomPass.strength = 0.15; bloomPass.radius = 0.4; bloomPass.threshold = 0.93;
+    gradePass.uniforms.uSat.value = 1.04; gradePass.uniforms.uContrast.value = 1.08; gradePass.uniforms.uVignette.value = 0.22;
+    gradePass.uniforms.uSharp.value = 0.36;
   } else {
     gradePass.uniforms.uSharp.value = 0;
   }

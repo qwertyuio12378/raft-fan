@@ -1,4 +1,5 @@
-// 内联 SVG 图标集（统一 24×24、圆角、双色手绘风），不依赖任何外部字体或图片
+// 图标集：物品/工具/建筑使用写实厚涂位图（art_icons.js，内嵌 WebP），其余 UI 符号使用内联 SVG
+import { ART_ICONS } from './art_icons.js';
 
 const P = {
   wl: '#e0a45f', wm: '#c07b3e', wd: '#7c4a22', wo: '#59361a',
@@ -190,6 +191,8 @@ export const ICONS = {
 };
 
 export function icon(name) {
+  const art = ART_ICONS[name];
+  if (art) return `<img class="ic" src="${art}" alt="" draggable="false">`;
   return ICONS[name] || ICONS.help;
 }
 

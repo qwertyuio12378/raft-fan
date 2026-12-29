@@ -4,8 +4,13 @@
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - 在线试玩：https://qwertyuio12378.github.io/raft-fan/
-- Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.3.0.apk
-- 版本：v1.3.0（versionCode 5，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线）
+- Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.4.0.apk
+- 版本：v1.4.0（versionCode 6，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线）
+
+## v1.4.0 写实物品图标 + 官方 Raft 物品栏 + 写实画质
+- 全部 25 个物品/工具/建筑图标改为 AI 生成的写实厚涂手绘图标（160px WebP 内嵌，离线可用），替换原扁平 SVG 符号。
+- 制作/背包界面按真实 Raft 重做 INVENTORY 面板：独立深棕木面板 + 居中「INVENTORY」标题 + 固定 5×4 共 20 格米色方格（空格保留）+ 底部深色横条；去掉非官方的「全部/材料/食物」筛选页签与底部提示文字。
+- 写实化 3D 画面：为木纹/甲板/岩石/沙地/金属/树皮/木箱/木桶/地皮生成法线贴图并接入 PBR 材质；新增程序化天空 PMREM 环境反射（金属呈现真实天光反射）；手持钩爪/鱼竿/木矛/建造锤全部重做细节（绳结缠绕、导线环、绕线轮、木槌头、金属箍）；调色降低风格化饱和、加强对比与锐化。
 
 ## v1.3.0 建造菜单可关闭 + 触屏避让摇杆 + 画面升级
 - 建造菜单右上角新增「✕」关闭按钮：关闭后仅保留准星，点「建造」使用键 / 鼠标左键可重新展开；切换其他工具后再切回建造锤会自动恢复展开。
@@ -68,7 +73,7 @@
 
 ```
 index.html              单文件成品（游戏本体，已内联 Three.js 与全部代码）
-raft-fan-v1.3.0.apk     Android 安装包（WebView 离线壳 + 同一份 index.html）
+raft-fan-v1.4.0.apk     Android 安装包（WebView 离线壳 + 同一份 index.html）
 src/                    源码（config / textures / world / models / fx / audio / game / ui / main）
 build.mjs               esbuild 打包并内联为单文件 index.html
 android/                Android 壳工程（MainActivity.java、资源、图标、build_apk.sh）
@@ -80,5 +85,5 @@ tests/                  Playwright 无头自动化测试与截图脚本
 ```bash
 npm install          # three / esbuild / playwright-core
 node build.mjs       # 生成 index.html
-bash android/build_apk.sh   # 生成 raft-fan-v1.3.0.apk（需要 Android SDK 34 build-tools 与 JDK 17）
+bash android/build_apk.sh   # 生成 raft-fan-v1.4.0.apk（需要 Android SDK 34 build-tools 与 JDK 17）
 ```

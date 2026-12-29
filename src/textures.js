@@ -206,6 +206,43 @@ function grassBladeCanvas(seed) {
   });
 }
 
+
+// 由颜色贴图亮度推导切线空间法线贴图（Sobel 差分），让平面材质在光照下有凹凸质感
+function normalFromTex(tex, strength = 2.2) {
+  const src = tex.image;
+  const size = 256;
+  const c = makeCanvas(size, size, (ctx) => { ctx.drawImage(src, 0, 0, size, size); });
+  const d = c.getContext('2d').getImageData(0, 0, size, size).data;
+  const lum = (x, y) => {
+    x = (x + size) % size; y = (y + size) % size;
+    const i = (y * size + x) * 4;
+    return (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255;
+  };
+  const out = makeCanvas(size, size, (ctx) => {
+    const img = ctx.createImageData(size, size); const o = img.data;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const dx = (lum(x + 1, y) - lum(x - 1, y)) * strength;
+        const dy = (lum(x, y + 1) - lum(x, y - 1)) * strength;
+        let nx = -dx, ny = dy, nz = 1;
+        const l = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        const i = (y * size + x) * 4;
+        o[i] = (nx / l * 0.5 + 0.5) * 255;
+        o[i + 1] = (ny / l * 0.5 + 0.5) * 255;
+        o[i + 2] = (nz / l * 0.5 + 0.5) * 255;
+        o[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  });
+  const t = new THREE.CanvasTexture(out);
+  t.wrapS = tex.wrapS; t.wrapT = tex.wrapT;
+  t.repeat.set(tex.repeat.x, tex.repeat.y);
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
+
 export function makeTextures() {
   const T = {};
 
@@ -429,5 +466,17 @@ export function makeTextures() {
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   }), { repeat: false, srgb: true });
 
+  // 法线贴图（木纹/甲板/岩石/沙地/金属/树皮/地面/箱子/木桶），提升写实光照层次
+  T.woodN = normalFromTex(T.wood, 2.0);
+  T.woodDarkN = normalFromTex(T.woodDark, 2.0);
+  T.woodLightN = normalFromTex(T.woodLight, 2.0);
+  T.woodDeckN = normalFromTex(T.woodDeck, 2.4);
+  T.crateN = normalFromTex(T.crate, 2.2);
+  T.barkN = normalFromTex(T.bark, 2.0);
+  T.sandN = normalFromTex(T.sand, 1.6);
+  T.groundN = normalFromTex(T.ground, 1.8);
+  T.rockN = normalFromTex(T.rock, 2.4);
+  T.metalN = normalFromTex(T.metal, 1.4);
+  T.barrelN = normalFromTex(T.barrel, 1.6);
   return T;
 }

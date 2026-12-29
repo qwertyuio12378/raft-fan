@@ -64,27 +64,30 @@ function makeVCGeo(pos, col) {
 
 export function createMaterials(T) {
   const M = {};
-  M.wood = new THREE.MeshStandardMaterial({ map: T.wood, vertexColors: true, roughness: 0.8, metalness: 0.0 });
-  M.woodDark = new THREE.MeshStandardMaterial({ map: T.woodDark, vertexColors: true, roughness: 0.86 });
-  M.woodPlain = new THREE.MeshStandardMaterial({ map: T.wood, color: 0xd9a266, roughness: 0.78 });
-  M.woodLight = new THREE.MeshStandardMaterial({ map: T.woodLight, color: 0xf0c890, roughness: 0.78 });
-  M.woodDeck = new THREE.MeshStandardMaterial({ map: T.woodDeck, vertexColors: true, roughness: 0.74 });
-  M.crate = new THREE.MeshStandardMaterial({ map: T.crate, roughness: 0.8 });
-  M.bark = new THREE.MeshStandardMaterial({ map: T.bark, color: 0xf2e2cc, roughness: 0.92 });
+  const N2 = (v) => new THREE.Vector2(v, v);
+  M.wood = new THREE.MeshStandardMaterial({ map: T.wood, vertexColors: true, roughness: 0.78, metalness: 0.0, normalMap: T.woodN, normalScale: N2(0.55) });
+  M.woodDark = new THREE.MeshStandardMaterial({ map: T.woodDark, vertexColors: true, roughness: 0.84, normalMap: T.woodDarkN, normalScale: N2(0.6) });
+  M.woodPlain = new THREE.MeshStandardMaterial({ map: T.wood, color: 0xd9a266, roughness: 0.76, normalMap: T.woodN, normalScale: N2(0.5) });
+  M.woodLight = new THREE.MeshStandardMaterial({ map: T.woodLight, color: 0xf0c890, roughness: 0.76, normalMap: T.woodLightN, normalScale: N2(0.5) });
+  M.woodDeck = new THREE.MeshStandardMaterial({ map: T.woodDeck, vertexColors: true, roughness: 0.68, normalMap: T.woodDeckN, normalScale: N2(0.85) });
+  M.crate = new THREE.MeshStandardMaterial({ map: T.crate, roughness: 0.78, normalMap: T.crateN, normalScale: N2(0.7) });
+  M.bark = new THREE.MeshStandardMaterial({ map: T.bark, color: 0xf2e2cc, roughness: 0.9, normalMap: T.barkN, normalScale: N2(0.9) });
   M.leaf = new THREE.MeshStandardMaterial({ map: T.leaf, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8, color: 0xffffff });
   M.leafVC = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.58 });
   M.grassBlade = new THREE.MeshStandardMaterial({ map: T.grassBlade, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, roughness: 0.85 });
   M.flowerVC = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
-  M.sand = new THREE.MeshStandardMaterial({ map: T.sand, color: 0xffffff, roughness: 1.0 });
-  M.rock = new THREE.MeshStandardMaterial({ map: T.rock, color: 0xd2cbc0, roughness: 0.95, flatShading: true });
-  M.rockVert = new THREE.MeshStandardMaterial({ map: T.rock, vertexColors: true, roughness: 0.92, flatShading: true });
+  M.sand = new THREE.MeshStandardMaterial({ map: T.sand, color: 0xffffff, roughness: 1.0, normalMap: T.sandN, normalScale: N2(0.5) });
+  M.rock = new THREE.MeshStandardMaterial({ map: T.rock, color: 0xd2cbc0, roughness: 0.93, flatShading: true, normalMap: T.rockN, normalScale: N2(0.85) });
+  M.rockVert = new THREE.MeshStandardMaterial({ map: T.rock, vertexColors: true, roughness: 0.9, flatShading: true, normalMap: T.rockN, normalScale: N2(0.8) });
   M.rockVC = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, flatShading: true });
-  M.metal = new THREE.MeshStandardMaterial({ map: T.metal, color: 0xdbe2e6, roughness: 0.4, metalness: 0.28 });
-  M.metalPlain = new THREE.MeshStandardMaterial({ color: 0xc6d1d8, roughness: 0.34, metalness: 0.26 });
-  M.barrel = new THREE.MeshStandardMaterial({ map: T.barrel, roughness: 0.42 });
+  M.metal = new THREE.MeshStandardMaterial({ map: T.metal, color: 0xd6d8da, roughness: 0.44, metalness: 0.55, normalMap: T.metalN, normalScale: N2(0.45), envMapIntensity: 0.6 });
+  M.metalPlain = new THREE.MeshStandardMaterial({ color: 0xc2c6c9, roughness: 0.4, metalness: 0.55, envMapIntensity: 0.6 });
+  M.barrel = new THREE.MeshStandardMaterial({ map: T.barrel, roughness: 0.4, metalness: 0.25, normalMap: T.barrelN, normalScale: N2(0.5), envMapIntensity: 0.9 });
   M.plastic = new THREE.MeshStandardMaterial({ color: 0xf1f6fa, roughness: 0.3 });
   M.plasticBlue = new THREE.MeshStandardMaterial({ color: 0x2f7fd6, roughness: 0.34 });
-  M.rope = new THREE.MeshStandardMaterial({ color: 0xc9a468, roughness: 1.0 });
+  M.rope = new THREE.MeshStandardMaterial({ color: 0xc9a468, roughness: 0.95 });
+  // 环境反射对粗糙表面保持克制（scene.environment 设置后生效）
+  for (const k of ['wood', 'woodDark', 'woodPlain', 'woodLight', 'woodDeck', 'bark']) M[k].envMapIntensity = 0.35;
   M.ropeDark = new THREE.MeshStandardMaterial({ color: 0x8f6d3d, roughness: 1.0 });
   M.dark = new THREE.MeshStandardMaterial({ color: 0x2a1a0e, roughness: 1.0 });
   M.hole = new THREE.MeshStandardMaterial({ color: 0x10222e, roughness: 0.9 });
@@ -93,7 +96,7 @@ export function createMaterials(T) {
   M.ember = new THREE.MeshStandardMaterial({ color: 0xff8a36, emissive: 0xff5a14, emissiveIntensity: 1.25, roughness: 1 });
   M.coal = new THREE.MeshStandardMaterial({ color: 0x1d1613, emissive: 0xff4a12, emissiveIntensity: 0.85, roughness: 0.95, flatShading: true });
   M.net = new THREE.MeshStandardMaterial({ map: T.net, transparent: true, alphaTest: 0.25, side: THREE.DoubleSide, roughness: 1, color: 0xe9d2a4 });
-  M.terrain = new THREE.MeshStandardMaterial({ map: T.ground, vertexColors: true, roughness: 0.96 });
+  M.terrain = new THREE.MeshStandardMaterial({ map: T.ground, vertexColors: true, roughness: 0.95, normalMap: T.groundN, normalScale: N2(0.6) });
   M.grass = new THREE.MeshStandardMaterial({ color: 0x6fb54c, roughness: 1 });
   M.coconut = new THREE.MeshStandardMaterial({ color: 0x7a4f2c, roughness: 0.85 });
   M.skin = new THREE.MeshStandardMaterial({ color: 0xd9a179, roughness: 0.72 });
@@ -1089,36 +1092,63 @@ function attachHand(g, grip, axis, M) {
 
 export function makeHandTools(M, T) {
   const tools = {};
-  const metal = new THREE.MeshStandardMaterial({ color: 0xc4d0d9, roughness: 0.3, metalness: 0.3 });
-  const darkWood = new THREE.MeshStandardMaterial({ color: 0x4a2f18, roughness: 0.88 });
-  const rodMat = new THREE.MeshStandardMaterial({ color: 0x7d5229, roughness: 0.62 });
+  const metal = new THREE.MeshStandardMaterial({ color: 0xb6b9bc, roughness: 0.46, metalness: 0.55, envMapIntensity: 0.6 });
+  const metalWorn = new THREE.MeshStandardMaterial({ color: 0x8e9092, roughness: 0.58, metalness: 0.5, envMapIntensity: 0.5 });
+  const darkWood = new THREE.MeshStandardMaterial({ color: 0x4a2f18, roughness: 0.86, map: T.woodDark, normalMap: T.woodDarkN, normalScale: new THREE.Vector2(0.6, 0.6) });
+  const handWood = new THREE.MeshStandardMaterial({ color: 0xc08a55, roughness: 0.7, map: T.wood, normalMap: T.woodN, normalScale: new THREE.Vector2(0.55, 0.55) });
+  const rodMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2e, roughness: 0.58, map: T.wood, normalMap: T.woodN, normalScale: new THREE.Vector2(0.4, 0.4) });
   const UP = new THREE.Vector3(0, 1, 0);
   const beam = (rTop, rBot, len, a, d, mat) => {
     const dir = d.clone().normalize();
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, len, 7), mat);
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, len, 9), mat);
     mesh.quaternion.setFromUnitVectors(UP, dir);
     mesh.position.copy(a).addScaledVector(dir, len / 2);
     return mesh;
   };
+  const ring = (r, tube, pos, dir, mat, seg = 10) => {
+    const m = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 7, seg), mat);
+    m.position.copy(pos);
+    if (dir) m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.clone().normalize());
+    return m;
+  };
 
-  // 钩爪
+  // 钩爪（多爪抓钩 + 绳结缠绕）
   {
     const g = new THREE.Group();
     const hand = new THREE.Vector3(0.02, -0.03, 0.0);
     const ropeDir = new THREE.Vector3(-0.08, 0.5, -1);
     const dn = ropeDir.clone().normalize();
-    g.add(beam(0.011, 0.013, 0.3, hand, ropeDir, M.rope));
+    g.add(beam(0.012, 0.015, 0.3, hand, ropeDir, M.rope));
+    // 绳身缠绕纹（等距小环）
+    for (let i = 1; i <= 5; i++) {
+      const p = hand.clone().addScaledVector(dn, i * 0.052);
+      const r = ring(0.016, 0.0075, p, dn, M.ropeDark, 9);
+      g.add(r);
+    }
     const end = hand.clone().addScaledVector(dn, 0.3);
-    const knot = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.013, 6, 12), M.rope);
+    const knot = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.014, 7, 14), M.rope);
     knot.quaternion.setFromUnitVectors(UP, dn); knot.position.copy(end); g.add(knot);
+    for (let i = 0; i < 3; i++) {
+      const p = end.clone().addScaledVector(dn, 0.012 + i * 0.016);
+      g.add(ring(0.026, 0.011, p, dn, M.ropeDark, 12));
+    }
     const hookG = new THREE.Group();
-    hookG.position.copy(end).add(new THREE.Vector3(0, -0.045, -0.02));
-    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.014, 8, 22, Math.PI * 1.5), metal);
+    hookG.position.copy(end).add(new THREE.Vector3(0, -0.05, -0.025));
+    // 主钩（粗壮弯钩）
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.017, 10, 30, Math.PI * 1.55), metal);
     hook.rotation.set(0.15, 0.55, 0.5); hookG.add(hook);
-    const tipCone = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.085, 6), metal);
-    tipCone.position.set(0.068, 0.05, 0.01); tipCone.rotation.z = -2.25; hookG.add(tipCone);
-    const barb = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.055, 5), metal);
-    barb.position.set(-0.05, 0.066, 0.0); barb.rotation.z = 0.55; hookG.add(barb);
+    // 钩柄（连接绳结的金属环 + 杆）
+    const eye = ring(0.022, 0.009, new THREE.Vector3(0.0, 0.052, 0.0), new THREE.Vector3(0.2, 1, 0.35), metalWorn, 14);
+    hookG.add(eye);
+    const shank = beam(0.012, 0.015, 0.075, new THREE.Vector3(0.0, 0.028, 0.0), new THREE.Vector3(0.2, 1, 0.3), metalWorn);
+    hookG.add(shank);
+    // 三枚倒刺
+    const tipCone = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.095, 8), metal);
+    tipCone.position.set(0.07, 0.052, 0.01); tipCone.rotation.z = -2.25; hookG.add(tipCone);
+    const barb = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.062, 7), metal);
+    barb.position.set(-0.052, 0.07, 0.0); barb.rotation.z = 0.55; hookG.add(barb);
+    const barb2 = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.05, 6), metalWorn);
+    barb2.position.set(-0.066, -0.028, 0.012); barb2.rotation.z = 1.1; hookG.add(barb2);
     g.add(hookG);
     attachHand(g, hand.clone().addScaledVector(dn, 0.02), ropeDir, M);
     g.userData = { tipOffset: new THREE.Vector3(0, 0.16, 0) };
@@ -1130,12 +1160,27 @@ export function makeHandTools(M, T) {
     const o = new THREE.Vector3(0.02, -0.12, 0.2);
     const d = new THREE.Vector3(0.05, 0.33, -1);
     const dn = d.clone().normalize();
-    g.add(beam(0.007, 0.016, 1.62, o, d, rodMat));
-    g.add(beam(0.026, 0.029, 0.28, o, d, darkWood));
-    const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.05, 10), M.metalPlain);
-    reel.position.copy(o).addScaledVector(dn, 0.21).add(new THREE.Vector3(-0.035, -0.035, 0.0));
+    g.add(beam(0.007, 0.017, 1.62, o, d, rodMat));
+    g.add(beam(0.027, 0.03, 0.3, o, d, darkWood));
+    // 握把缠绳
+    for (let i = 0; i < 4; i++) {
+      const p = o.clone().addScaledVector(dn, 0.06 + i * 0.032);
+      g.add(ring(0.022, 0.006, p, dn, M.rope, 10));
+    }
+    // 导线环（金属圆环）
+    for (const t of [0.55, 0.95, 1.35, 1.58]) {
+      const p = o.clone().addScaledVector(dn, t);
+      const r = ring(0.016 + t * 0.004, 0.0035, p.clone().add(new THREE.Vector3(0, 0.012, 0)), new THREE.Vector3(0.1, 0.4, -1), metalWorn, 12);
+      g.add(r);
+    }
+    const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.052, 14), metal);
+    reel.position.copy(o).addScaledVector(dn, 0.21).add(new THREE.Vector3(-0.038, -0.038, 0.0));
     reel.rotation.set(Math.PI / 2, 0, 0.35); g.add(reel);
-    const crane = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.06, 5), M.metalPlain);
+    const reelCore = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.06, 12), metalWorn);
+    reelCore.position.copy(reel.position); reelCore.rotation.copy(reel.rotation); g.add(reelCore);
+    const crank = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.07, 6), metalWorn);
+    crank.position.copy(reel.position).add(new THREE.Vector3(-0.02, -0.028, 0.035)); crank.rotation.set(0.5, 0, 0.4); g.add(crank);
+    const crane = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.065, 6), metalWorn);
     crane.position.copy(o).addScaledVector(dn, 0.21).add(new THREE.Vector3(-0.02, -0.02, 0)); g.add(crane);
     const tip = new THREE.Object3D();
     tip.position.copy(o).addScaledVector(dn, 1.63);
@@ -1144,34 +1189,56 @@ export function makeHandTools(M, T) {
     g.userData = { tip };
     tools.rod = g;
   }
-  // 木矛
+  // 木矛（削尖木矛头 + 麻绳绑扎）
   {
     const g = new THREE.Group();
     const o = new THREE.Vector3(0.02, -0.06, 0.16);
     const d = new THREE.Vector3(0.03, 0.15, -1);
     const dn = d.clone().normalize();
-    g.add(beam(0.013, 0.02, 1.46, o, d, M.bark));
-    const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.011, 6, 10), M.rope);
-    wrap.position.copy(o).addScaledVector(dn, 1.2); wrap.quaternion.setFromUnitVectors(UP, dn); g.add(wrap);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.24, 6), new THREE.MeshStandardMaterial({ color: 0xd2dce2, roughness: 0.3, metalness: 0.3 }));
-    tip.position.copy(o).addScaledVector(dn, 1.57); tip.quaternion.setFromUnitVectors(UP, dn); g.add(tip);
+    g.add(beam(0.014, 0.021, 1.42, o, d, rodMat));
+    const tipBase = o.clone().addScaledVector(dn, 1.42);
+    const tipWood = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.27, 8), handWood);
+    tipWood.position.copy(tipBase).addScaledVector(dn, 0.12);
+    tipWood.quaternion.setFromUnitVectors(UP, dn);
+    g.add(tipWood);
+    // 矛头尖（深色硬木）
+    const tipEnd = new THREE.Mesh(new THREE.ConeGeometry(0.017, 0.11, 7), darkWood);
+    tipEnd.position.copy(tipBase).addScaledVector(dn, 0.25);
+    tipEnd.quaternion.setFromUnitVectors(UP, dn);
+    g.add(tipEnd);
+    // 麻绳绑扎 4 圈
+    for (let i = 0; i < 4; i++) {
+      const p = tipBase.clone().addScaledVector(dn, -0.075 + i * 0.026);
+      const w = ring(0.027, 0.011, p, dn, i % 2 ? M.ropeDark : M.rope, 12);
+      g.add(w);
+    }
     attachHand(g, o.clone().addScaledVector(dn, 0.22), d, M);
     tools.spear = g;
   }
-  // 建造锤
+  // 建造锤（木槌头 + 麻绳缠绕，贴合 Raft 木槌造型）
   {
     const g = new THREE.Group();
     const o = new THREE.Vector3(0.03, -0.1, 0.14);
     const d = new THREE.Vector3(0.02, 0.42, -1);
     const dn = d.clone().normalize();
-    g.add(beam(0.018, 0.022, 0.47, o, d, M.woodPlain));
+    g.add(beam(0.019, 0.024, 0.46, o, d, handWood));
     const headG = new THREE.Group();
     headG.position.copy(o).addScaledVector(dn, 0.44);
     headG.quaternion.setFromUnitVectors(UP, dn);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.072, 0.072), M.metalPlain);
-    head.castShadow = true; headG.add(head);
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.07, 7), M.rope);
-    band.position.y = -0.06; headG.add(band);
+    // 木槌圆柱头（沿 X 轴横置，两端略收口）
+    const mallet = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.23, 16), handWood);
+    mallet.rotation.z = Math.PI / 2; headG.add(mallet);
+    const capL = new THREE.Mesh(new THREE.CylinderGeometry(0.079, 0.079, 0.024, 16), darkWood);
+    capL.rotation.z = Math.PI / 2; capL.position.x = -0.115; headG.add(capL);
+    const capR = capL.clone(); capR.position.x = 0.115; headG.add(capR);
+    // 槌头缠绳
+    for (const x of [-0.065, -0.02, 0.025, 0.07]) {
+      const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.077, 0.0105, 7, 18), M.rope);
+      wrap.rotation.y = Math.PI / 2; wrap.position.x = x; headG.add(wrap);
+    }
+    // 木柄与槌头连接处的金属箍
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.034, 0.05, 12), metalWorn);
+    collar.position.y = -0.082; headG.add(collar);
     g.add(headG);
     attachHand(g, o.clone().addScaledVector(dn, 0.1), d, M);
     tools.hammer = g;

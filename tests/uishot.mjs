@@ -1,0 +1,25 @@
+// 生成 UI 交付截图（制作/背包界面 + 建造菜单，桌面与触屏）
+import { chromium } from 'playwright-core';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const browser = await chromium.launch({ executablePath: '/usr/local/bin/chromium', headless: true, args: ['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage','--hide-scrollbars'] });
+const frames = (p, n = 4) => p.evaluate((n) => new Promise((res) => { let k = 0; const f = () => { if (++k >= n) res(); else requestAnimationFrame(f); }; requestAnimationFrame(f); }), n);
+const give = () => { const g = window.__RAFT.game; g.give('plank', 27, true); g.give('plastic', 11, true); g.give('palm_leaf', 21, true); g.give('scrap', 11, true); g.give('stone', 8, true); g.give('rope', 2, true); g.give('raw_fish', 1, true); g.give('cooked_fish', 2, true); g.give('potato', 3, true); g.give('fresh_water', 1, true); g.give('mango', 1, true); };
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+await page.goto(`file://${join(root, 'index.html')}?fixedres=1&notouch=1`);
+await page.waitForFunction(() => window.__RAFT && window.__RAFT.ready);
+await page.evaluate(() => { localStorage.clear(); window.__RAFT.onNewGame(); }); await page.evaluate(give);
+await page.evaluate(() => window.__RAFT.ui.openCraft()); await frames(page);
+await page.screenshot({ path: join(root, 'shots', 'v14_craft.png') });
+await page.evaluate(() => { window.__RAFT.ui.closeModal(); window.__RAFT.game.setTool('hammer'); }); await frames(page, 5);
+await page.screenshot({ path: join(root, 'shots', 'v14_build.png') });
+await page.close();
+const m = await browser.newPage({ viewport: { width: 915, height: 412 }, hasTouch: true, isMobile: true });
+await m.goto(`file://${join(root, 'index.html')}?fixedres=1&touch=1`);
+await m.waitForFunction(() => window.__RAFT && window.__RAFT.ready);
+await m.evaluate(() => { localStorage.clear(); window.__RAFT.onNewGame(); }); await m.evaluate(give);
+await m.evaluate(() => window.__RAFT.ui.openCraft()); await frames(m);
+await m.screenshot({ path: join(root, 'shots', 'v14_craft_mobile.png') });
+await browser.close();
+console.log('ui shots done');

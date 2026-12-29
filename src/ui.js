@@ -514,24 +514,20 @@ export class UI {
       dtHTML = `<div class="rp-head">配方</div><div class="dt-body"><div class="dt-none">从左侧选择要制作的物品。</div></div>`;
     }
 
-    // INVENTORY 网格
-    const tabs = [['all', '全部'], ['mat', '材料'], ['food', '食物']];
-    const tabsHTML = tabs.map(([id, nm]) =>
-      `<button class="inv-tab ${this.invTab === id ? 'on' : ''}" data-act="invtab" data-id="${id}">${nm}</button>`).join('');
-    const invKeys = Object.keys(ITEMS).filter((k) => {
-      if (g.count(k) <= 0) return false;
-      if (this.invTab === 'mat') return ITEMS[k].kind === 'mat';
-      if (this.invTab === 'food') return ITEMS[k].kind === 'food';
-      return true;
-    });
-    const invHTML = invKeys.length ? invKeys.map((k) => {
+    // INVENTORY 网格（仿 Raft 官方：固定 5×4 共 20 格，空格保留米色方格，无筛选页签）
+    const invKeys = Object.keys(ITEMS).filter((k) => g.count(k) > 0);
+    const slots = [];
+    for (const k of invKeys) {
       const def = ITEMS[k];
       const cnt = `<span class="ic">${g.count(k)}</span>`;
       if (def.kind === 'food') {
-        return `<button class="inv-slot edible" data-act="consume" data-id="${k}" title="${def.name}：${def.desc}"><span class="eat">吃</span>${icon(def.icon)}${cnt}</button>`;
+        slots.push(`<button class="inv-slot edible" data-act="consume" data-id="${k}" title="${def.name}：${def.desc}"><span class="eat">吃</span>${icon(def.icon)}${cnt}</button>`);
+      } else {
+        slots.push(`<div class="inv-slot" title="${def.name}：${def.desc}">${icon(def.icon)}${cnt}</div>`);
       }
-      return `<div class="inv-slot" title="${def.name}：${def.desc}">${icon(def.icon)}${cnt}</div>`;
-    }).join('') : `<div class="inv-empty">${this.invTab === 'all' ? '背包空空的，去海面钩点物资吧' : '这一类还没有物品'}</div>`;
+    }
+    for (let i = slots.length; i < 20; i++) slots.push('<div class="inv-slot empty"></div>');
+    const invHTML = slots.join('');
 
     this.el.modalCard.className = 'modal-card craft-layout';
     this.el.modalCard.innerHTML = `
@@ -540,9 +536,7 @@ export class UI {
       <div class="raft-panel dt-panel">${dtHTML}</div>
       <div class="raft-panel inv-panel">
         <div class="inv-head">INVENTORY</div>
-        <div class="inv-tabs">${tabsHTML}</div>
         <div class="inv-grid">${invHTML}</div>
-        <div class="inv-hint">点击食物直接食用 · 按 Tab / B 关闭</div>
         <div class="inv-foot"></div>
       </div>
       <button class="craft-close" data-act="close" title="关闭">${icon('close')}</button>`;
