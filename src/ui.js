@@ -40,6 +40,7 @@ export class UI {
     this.craftCat = 'all';
     this.craftSel = null;
     this.invTab = 'all';
+    this.buildClosed = false;
     this.sp = {};
     this.lastHud = {};
     this.keys = { up: false, down: false, left: false, right: false };
@@ -60,7 +61,7 @@ export class UI {
       dockBtn: $('dockBtn'), toasts: $('toasts'), hotbar: $('hotbar'),
       buildSheet: $('buildSheet'), buildHint: $('buildHint'), buildCards: $('buildCards'),
       buildIcon: $('buildIcon'), buildName: $('buildName'), buildDesc: $('buildDesc'), buildReq: $('buildReq'),
-      btnPlace: $('btnPlace'), btnCancelBuild: $('btnCancelBuild'),
+      btnPlace: $('btnPlace'), btnCancelBuild: $('btnCancelBuild'), btnBuildClose: $('btnBuildClose'),
       aimHint: $('aimHint'), crosshair: $('crosshair'),
       btnUse: $('btnUse'), btnUseText: $('btnUseText'), btnUseIcon: $('btnUseIcon'), btnInteract: $('btnInteract'),
       joyZone: $('joyZone'), joyBase: $('joyBase'), joyKnob: $('joyKnob'),
@@ -80,6 +81,7 @@ export class UI {
     document.querySelector('#btnHelp .bi').innerHTML = icon('help');
     this.el.btnUseIcon.innerHTML = icon('hook');
     this.el.promptKey.textContent = this.isTouch ? '点' : 'E';
+    this.el.btnBuildClose.innerHTML = icon('close');
 
     if (this.isTouch) document.body.classList.add('touch');
 
@@ -139,6 +141,13 @@ export class UI {
     this.el.dockBtn.addEventListener('click', () => { this.audio.play('click'); g.toggleDock(); });
     this.el.btnPlace.addEventListener('click', () => { this.audio.init(); g.tryPlaceBuild(); });
     this.el.btnCancelBuild.addEventListener('click', () => { this.audio.play('close'); g.setBuildMode(null); });
+    this.el.btnBuildClose.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.audio.play('close');
+      g.setBuildMode(null);
+      this.buildClosed = true;
+      this.lastHud.hint = null; this.lastHud.buildHint = null;
+    });
 
     // 主菜单
     $('btnNewGame').addEventListener('click', () => { this.audio.init(); this.audio.play('click'); this.opts.onNewGame(); });
@@ -349,6 +358,13 @@ export class UI {
   doUse() {
     const g = this.game;
     if (g.state !== 'playing' || this.modalOpen) return;
+    // 建造菜单已关闭时，使用键 / 左键重新打开建造菜单
+    if (g.tool === 'hammer' && !g.buildMode && this.buildClosed) {
+      this.buildClosed = false;
+      this.audio.init(); this.audio.play('open');
+      this.lastHud.hint = null; this.lastHud.buildHint = null;
+      return;
+    }
     g.primaryAction();
   }
 
@@ -713,8 +729,10 @@ export class UI {
       const isDay = g.world.state.day > 0.35;
       if (L.isDay !== isDay) { L.isDay = isDay; this.el.dayIcon.innerHTML = icon(isDay ? 'sun' : 'moon'); }
     }
+    // 切走建造锤时重置“已关闭”状态，下次装备建造锤自动展开菜单
+    if (g.tool !== 'hammer') this.buildClosed = false;
     // 交叉提示（建造菜单展开时由面板显示提示，避免重复）
-    const hammerMenu = g.state === 'playing' && g.tool === 'hammer' && !this.modalOpen && !g.buildMode;
+    const hammerMenu = g.state === 'playing' && g.tool === 'hammer' && !this.modalOpen && !g.buildMode && !this.buildClosed;
     const hint = g.state === 'playing' && !hammerMenu ? (g.aimHint || '') : '';
     if (L.hint !== hint) { L.hint = hint; this.el.aimHint.textContent = hint; }
     // 互动提示
@@ -783,7 +801,7 @@ export class UI {
           return `<div class="bs-req-item">${icon(ITEMS[k].icon)}<span>${ITEMS[k].name}</span><span class="cnt ${ok ? 'ok' : 'no'}">${have}/${need}</span></div>`;
         }).join('');
       }
-      const bHint = showBuildActive ? (g.aimHint || '') : (g.aimHint || '点击右侧图标选择要建造的设施');
+      const bHint = showBuildActive ? (g.aimHint || '') : '点击右侧图标选择要建造的设施';
       if (L.buildHint !== bHint) { L.buildHint = bHint; this.el.buildHint.textContent = bHint; }
       const placeVis = !!g.buildMode;
       if (L.placeVis !== placeVis) {

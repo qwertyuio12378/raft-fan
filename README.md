@@ -4,8 +4,14 @@
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - 在线试玩：https://qwertyuio12378.github.io/raft-fan/
-- Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.2.1.apk
-- 版本：v1.2.1（versionCode 4，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线）
+- Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.3.0.apk
+- 版本：v1.3.0（versionCode 5，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线）
+
+## v1.3.0 建造菜单可关闭 + 触屏避让摇杆 + 画面升级
+- 建造菜单右上角新增「✕」关闭按钮：关闭后仅保留准星，点「建造」使用键 / 鼠标左键可重新展开；切换其他工具后再切回建造锤会自动恢复展开。
+- 触屏下建造菜单与放置横条整体右移，不再压到左下移动摇杆；触控层置于建造面板之上，放置条隐藏材料行收窄为紧凑条；窄屏竖屏自动改为居中。
+- 移除全部 backdrop-filter 磨砂（移动端 WebView 叠加 WebGL 画布会读回帧缓冲导致掉帧）与容器 drop-shadow；自适应分辨率下限提高到 0.72、降档阈值放宽到 24fps。
+- 画质升级：海水调深、木筏与岸边白沫由大块白团改为更细碎的浪花；云层加高频细节、云边更清晰；天空蓝色纵深更强；日照更亮、环境光更低使阴影更立体；后期调色加入 8 邻域锐化并重新平衡泛光/对比/饱和度；甲板木纹降饱和更接近风化木。
 
 ## v1.2.1 建造菜单对齐真实 Raft
 
@@ -62,7 +68,7 @@
 
 ```
 index.html              单文件成品（游戏本体，已内联 Three.js 与全部代码）
-raft-fan-v1.2.1.apk     Android 安装包（WebView 离线壳 + 同一份 index.html）
+raft-fan-v1.3.0.apk     Android 安装包（WebView 离线壳 + 同一份 index.html）
 src/                    源码（config / textures / world / models / fx / audio / game / ui / main）
 build.mjs               esbuild 打包并内联为单文件 index.html
 android/                Android 壳工程（MainActivity.java、资源、图标、build_apk.sh）
@@ -74,5 +80,5 @@ tests/                  Playwright 无头自动化测试与截图脚本
 ```bash
 npm install          # three / esbuild / playwright-core
 node build.mjs       # 生成 index.html
-bash android/build_apk.sh   # 生成 raft-fan-v1.2.1.apk（需要 Android SDK 34 build-tools 与 JDK 17）
+bash android/build_apk.sh   # 生成 raft-fan-v1.3.0.apk（需要 Android SDK 34 build-tools 与 JDK 17）
 ```

@@ -107,7 +107,7 @@ function woodCanvas(base1, base2, dark, seed, light = '#ffe8c4') {
 // 木筏甲板专用木板：木纹沿画布 Y 轴（贴合 BoxGeometry 顶面 v→z 的走向）
 function deckCanvas(seed) {
   return makeCanvas(512, 512, (ctx, w, h) => {
-    paintWood(ctx, w, h, { seed, base1: '#c98f52', base2: '#b87a3d', dark: '#6a3f1c', light: '#ffe2b4', vertical: true, knots: 2, lines: 62, cracks: 4 });
+    paintWood(ctx, w, h, { seed, base1: '#bb8854', base2: '#a5743f', dark: '#5c3a1c', light: '#f0d6ae', vertical: true, knots: 2, lines: 66, cracks: 4 });
     // 板头压暗（两端）
     const eg = ctx.createLinearGradient(0, 0, 0, h);
     eg.addColorStop(0, 'rgba(48,24,8,0.5)'); eg.addColorStop(0.09, 'rgba(48,24,8,0.04)');

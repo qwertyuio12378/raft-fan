@@ -34,16 +34,28 @@ const GradeShader = {
     uVignette: { value: 0.34 },
     uSat: { value: 1.09 },
     uContrast: { value: 1.045 },
+    uSharp: { value: 0.4 },
+    uTexel: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
   },
   vertexShader: /* glsl */`
     varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse;
-    uniform float uVignette, uSat, uContrast;
+    uniform float uVignette, uSat, uContrast, uSharp;
+    uniform vec2 uTexel;
     varying vec2 vUv;
     void main() {
       vec3 c = texture2D(tDiffuse, vUv).rgb;
+      // 8 邻域反锐化掩模：抵消泛光/升采样造成的发糊，提升木纹与海面细节锐度
+      if (uSharp > 0.001) {
+        vec2 tx = uTexel;
+        vec3 b = texture2D(tDiffuse, vUv + vec2(tx.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(tx.x, 0.0)).rgb
+               + texture2D(tDiffuse, vUv + vec2(0.0, tx.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, tx.y)).rgb
+               + texture2D(tDiffuse, vUv + tx).rgb + texture2D(tDiffuse, vUv - tx).rgb
+               + texture2D(tDiffuse, vUv + vec2(tx.x, -tx.y)).rgb + texture2D(tDiffuse, vUv + vec2(-tx.x, tx.y)).rgb;
+        c = clamp(c + (c - b * 0.125) * uSharp, 0.0, 1.0);
+      }
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       // 饱和度
       c = mix(vec3(l), c, uSat);
@@ -125,19 +137,29 @@ function applyQuality(q, silent = false) {
   }
   game.debrisBudget = q === 'low' ? 14 : 20;
   useComposer = q !== 'low' && !noPost;
-  if (q === 'high') { bloomPass.strength = 0.3; bloomPass.radius = 0.55; bloomPass.threshold = 0.87; gradePass.uniforms.uSat.value = 1.07; gradePass.uniforms.uVignette.value = 0.3; }
-  else if (q === 'medium') { bloomPass.strength = 0.2; bloomPass.radius = 0.46; bloomPass.threshold = 0.9; gradePass.uniforms.uSat.value = 1.05; gradePass.uniforms.uVignette.value = 0.26; }
+  if (q === 'high') {
+    bloomPass.strength = 0.24; bloomPass.radius = 0.5; bloomPass.threshold = 0.9;
+    gradePass.uniforms.uSat.value = 1.12; gradePass.uniforms.uContrast.value = 1.07; gradePass.uniforms.uVignette.value = 0.28;
+    gradePass.uniforms.uSharp.value = 0.45;
+  } else if (q === 'medium') {
+    bloomPass.strength = 0.16; bloomPass.radius = 0.42; bloomPass.threshold = 0.92;
+    gradePass.uniforms.uSat.value = 1.08; gradePass.uniforms.uContrast.value = 1.05; gradePass.uniforms.uVignette.value = 0.25;
+    gradePass.uniforms.uSharp.value = 0.32;
+  } else {
+    gradePass.uniforms.uSharp.value = 0;
+  }
   resize();
   if (ui) { ui.syncQuality(q); if (!silent) { ui.lastHud = {}; } }
 }
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  const pr = Math.max(0.6, baseRatio * renderScale);
+  const pr = Math.max(0.72, baseRatio * renderScale);
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h, false);
   composer.setPixelRatio(pr);
   composer.setSize(w, h);
+  gradePass.uniforms.uTexel.value.set(1 / Math.max(1, w * pr), 1 / Math.max(1, h * pr));
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
@@ -244,11 +266,11 @@ function loop(now) {
       const avg = perfAcc / perfFrames;
       perfAcc = 0; perfFrames = 0;
       if (perfCooldown <= 0) {
-        if (avg > 1 / 28 && renderScale > 0.62) {
-          renderScale = Math.max(0.62, renderScale - 0.1);
+        if (avg > 1 / 24 && renderScale > 0.7) {
+          renderScale = Math.max(0.7, renderScale - 0.08);
           resize();
           perfCooldown = 1.2;
-        } else if (avg < 1 / 52 && renderScale < 1) {
+        } else if (avg < 1 / 48 && renderScale < 1) {
           renderScale = Math.min(1, renderScale + 0.05);
           resize();
           perfCooldown = 2.5;

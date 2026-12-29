@@ -38,17 +38,17 @@ const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t
 function C(hex) { return new THREE.Color(hex); }
 
 const PAL = {
-  topNight: C('#050f26'), topDay: C('#1b63d6'), topDusk: C('#34408e'),
-  horNight: C('#0c2244'), horDay: C('#9cd4f4'), horDusk: C('#ff8f52'),
+  topNight: C('#050f26'), topDay: C('#0f52c4'), topDusk: C('#34408e'),
+  horNight: C('#0c2244'), horDay: C('#8ec5e8'), horDusk: C('#ff8f52'),
   duskPink: C('#ff7b90'),
   sunDay: C('#fff3d4'), sunLow: C('#ff8838'), moon: C('#a7c0ff'),
-  deepNight: C('#04182e'), deepDay: C('#0a4d86'),
-  shallowNight: C('#0a2c4a'), shallowDay: C('#1bc2d2'),
-  foamNight: C('#5f86a8'), foamDay: C('#f4feff'),
+  deepNight: C('#04182e'), deepDay: C('#073c70'),
+  shallowNight: C('#0a2c4a'), shallowDay: C('#15a1bd'),
+  foamNight: C('#5f86a8'), foamDay: C('#ecf7f9'),
   cloudNight: C('#263a5c'), cloudDay: C('#ffffff'), cloudDusk: C('#ffc49b'),
   shadowNight: C('#142033'), shadowDay: C('#86b2da'), shadowDusk: C('#9e6a8e'),
   hemiSkyNight: C('#2b4470'), hemiSkyDay: C('#cfeaff'),
-  hemiGroundNight: C('#0a1828'), hemiGroundDay: C('#2b7a90'),
+  hemiGroundNight: C('#0a1828'), hemiGroundDay: C('#1f6278'),
 };
 
 export function createWorld(scene, renderer, quality) {
@@ -58,14 +58,14 @@ export function createWorld(scene, renderer, quality) {
   const skyUniforms = {
     uSunDir: { value: new THREE.Vector3(0.3, 0.8, -0.5) },
     uMoonDir: { value: new THREE.Vector3(-0.3, -0.8, 0.5) },
-    uTopColor: { value: new THREE.Color('#2472de') },
-    uHorColor: { value: new THREE.Color('#cbeefe') },
+    uTopColor: { value: new THREE.Color('#0f52c4') },
+    uHorColor: { value: new THREE.Color('#8ec5e8') },
     uDuskColor: { value: new THREE.Color('#ff7b90') },
     uSunColor: { value: new THREE.Color('#fff3d4') },
     uMoonColor: { value: new THREE.Color('#a7c0ff') },
     uCloudLit: { value: new THREE.Color('#ffffff') },
     uCloudShadow: { value: new THREE.Color('#86b2da') },
-    uCloudCover: { value: 0.47 },
+    uCloudCover: { value: 0.44 },
     uTime: { value: 0 },
     uNight: { value: 0 },
     uDusk: { value: 0 },
@@ -91,7 +91,7 @@ export function createWorld(scene, renderer, quality) {
       void main() {
         vec3 d = normalize(vDir);
         float up = clamp(d.y, 0.0, 1.0);
-        vec3 col = mix(uHorColor, uTopColor, pow(up, 0.7));
+        vec3 col = mix(uHorColor, uTopColor, pow(up, 0.45));
         col *= mix(1.0, 0.86, smoothstep(0.3, 1.0, up));
         // 地平线下方
         col = mix(col, uHorColor * 0.42, clamp(-d.y * 5.0, 0.0, 1.0));
@@ -166,13 +166,14 @@ export function createWorld(scene, renderer, quality) {
           col = mix(col, ccol2, cirrus * (0.5 + 0.5 * (1.0 - uNight)));
 
           // 积云
-          float f = fbm(uv + fbm3(uv * 1.7 + 3.0) * 0.35);
-          float cover = smoothstep(1.02 - uCloudCover, 1.26 - uCloudCover, f);
+          float cdet = (fbm3(uv * 5.0 + 11.0) - 0.5) * 0.12;
+          float f = fbm(uv + fbm3(uv * 1.7 + 3.0) * 0.35) + cdet;
+          float cover = smoothstep(1.07 - uCloudCover, 1.21 - uCloudCover, f);
           cover *= smoothstep(0.012, 0.16, d.y);
           // 朝太阳方向偏移取样 → 判断受光面
           vec3 sunFlat = normalize(vec3(uSunDir.x, 0.0, uSunDir.z) + vec3(1e-5));
           vec2 sunOff = sunFlat.xz * 0.16;
-          float fSun = fbm(uv + sunOff + fbm3(uv * 1.7 + 3.0) * 0.35);
+          float fSun = fbm(uv + sunOff + fbm3(uv * 1.7 + 3.0) * 0.35) + cdet;
           float selfLit = clamp(0.55 + (f - fSun) * 3.4, 0.0, 1.0);
           float lit = clamp(smoothstep(0.45, 0.95, f) * 0.45 + selfLit * 0.42 + 0.24 * max(dot(d, uSunDir) * 0.5 + 0.5, 0.0), 0.0, 1.0);
           vec3 ccol = mix(uCloudShadow, uCloudLit, lit);
@@ -184,7 +185,7 @@ export function createWorld(scene, renderer, quality) {
         }
 
         // 地平线柔光
-        col = mix(col, uHorColor, exp(-abs(d.y) * 14.0) * 0.22);
+        col = mix(col, uHorColor, exp(-abs(d.y) * 16.0) * 0.13);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -200,8 +201,8 @@ export function createWorld(scene, renderer, quality) {
     uTime: { value: 0 },
     uSunDir: { value: new THREE.Vector3(0.3, 0.8, -0.5) },
     uSunColor: { value: new THREE.Color('#fff3d4') },
-    uTopColor: { value: new THREE.Color('#2472de') },
-    uHorColor: { value: new THREE.Color('#cbeefe') },
+    uTopColor: { value: new THREE.Color('#0f52c4') },
+    uHorColor: { value: new THREE.Color('#8ec5e8') },
     uDeep: { value: new THREE.Color('#0a4d86') },
     uShallow: { value: new THREE.Color('#1bc2d2') },
     uFoam: { value: new THREE.Color('#f4feff') },
@@ -271,11 +272,11 @@ export function createWorld(scene, renderer, quality) {
         skyRef += uSunColor * pow(max(dot(refAz, sunAz), 0.0), 3.0) * exp(-R.y * 4.0) * 0.28;
 
         // 水体颜色：深浅 + 波峰透光 + 浪谷压暗
-        float shallowMix = smoothstep(-0.06, 0.25, vH) * 0.55 + 0.12;
+        float shallowMix = smoothstep(-0.06, 0.25, vH) * 0.5 + 0.1;
         vec3 body = mix(uDeep, uShallow, shallowMix);
-        body += uShallow * 0.34 * pow(clamp((vH + 0.06) / 0.32, 0.0, 1.0), 1.7);
-        body *= 0.86 + 0.2 * smoothstep(-0.2, 0.15, vH);
-        vec3 col = mix(body, skyRef, clamp(fres * 0.9, 0.0, 1.0));
+        body += uShallow * 0.2 * pow(clamp((vH + 0.06) / 0.32, 0.0, 1.0), 1.8);
+        body *= 0.8 + 0.2 * smoothstep(-0.2, 0.15, vH);
+        vec3 col = mix(body, skyRef, clamp(fres * 0.86, 0.0, 1.0));
 
         // 太阳高光（三瓣 + 闪烁）
         vec3 H = normalize(uSunDir + V);
@@ -287,12 +288,12 @@ export function createWorld(scene, renderer, quality) {
         // 波峰白沫（纹理化破碎）
         float crestNoise = noise2(p * 1.6 + vec2(t * 0.5, -t * 0.35));
         float foamPat = smoothstep(0.28, 0.78, fbm3(p * 2.4 + vec2(t * 0.18, -t * 0.1)));
-        float crest = smoothstep(0.17, 0.26, vH + (dx + dz) * 0.22 + crestNoise * 0.03 + ngrad.x * 0.03);
-        col = mix(col, uFoam, crest * (0.16 + 0.5 * foamPat));
+        float crest = smoothstep(0.2, 0.31, vH + (dx + dz) * 0.22 + crestNoise * 0.03 + ngrad.x * 0.03);
+        col = mix(col, uFoam, crest * (0.06 + 0.3 * foamPat));
         // 拉长的泡沫丝线
         float streak = smoothstep(0.62, 0.86, noise2(vec2(p.x * 1.1 + t * 0.2, p.y * 4.6 - t * 0.1)))
                      * smoothstep(0.08, 0.2, vH) * smoothstep(55.0, 12.0, dist);
-        col = mix(col, uFoam, streak * 0.11);
+        col = mix(col, uFoam, streak * 0.08);
 
         // 小岛岸边浪花（双圈 + 拍岸脉动）
         if (uIsland.w > 0.5) {
@@ -301,18 +302,19 @@ export function createWorld(scene, renderer, quality) {
           float pulse = 0.5 + 0.5 * sin(t * 1.9 + d * 1.6 + crestNoise * 5.0);
           float breakN = 0.45 + 0.55 * noise2(p * 3.1 + vec2(t * 0.3, 0.0));
           float inner = smoothstep(uIsland.z - 0.25, uIsland.z + 0.15, d) * (1.0 - smoothstep(uIsland.z + 0.15, uIsland.z + 0.75, d));
-          col = mix(col, uFoam, clamp(band * pulse * breakN * 0.72 + inner * 0.55 * (0.55 + 0.45 * pulse), 0.0, 0.92));
+          col = mix(col, uFoam, clamp(band * pulse * breakN * 0.48 + inner * 0.28 * (0.55 + 0.45 * pulse), 0.0, 0.78));
         }
 
         // 木筏四周拍打浪花（椭圆包围盒归一化）
         if (uRaft.z > 0.1) {
           vec2 q = (p - uRaft.xy) / uRaft.zw;
           float rd = length(q);
-          float th = 0.46 / min(uRaft.z, uRaft.w);
-          float band = smoothstep(1.0 - th * 0.35, 1.0 + th * 0.12, rd) * (1.0 - smoothstep(1.0 + th * 0.12, 1.0 + th * 1.55, rd));
-          float rn = noise2(p * 2.9 + vec2(t * 0.55, -t * 0.38));
-          float pulse = 0.55 + 0.45 * sin(t * 2.3 + rd * 8.5 + rn * 3.2);
-          col = mix(col, uFoam, band * pulse * (0.28 + 0.55 * rn));
+          float th = 0.3 / min(uRaft.z, uRaft.w);
+          float band = smoothstep(1.0 - th * 0.2, 1.0 + th * 0.05, rd) * (1.0 - smoothstep(1.0 + th * 0.05, 1.0 + th * 0.95, rd));
+          float rn = noise2(p * 3.6 + vec2(t * 0.55, -t * 0.38));
+          float pulse = 0.5 + 0.5 * sin(t * 2.3 + rd * 9.0 + rn * 4.2);
+          float brk = 0.3 + 0.7 * smoothstep(0.3, 0.75, fbm3(p * 2.7 + vec2(t * 0.3, 0.0)));
+          col = mix(col, uFoam, band * pulse * (0.07 + 0.32 * rn) * brk);
         }
 
         // 距离雾
@@ -425,7 +427,7 @@ export function createWorld(scene, renderer, quality) {
     if (elev > -0.03) {
       sun.position.copy(sunDir).multiplyScalar(70);
       sun.color.copy(sunCol);
-      sun.intensity = 2.7 * Math.pow(smooth(-0.03, 0.3, elev), 0.75);
+      sun.intensity = 3.15 * Math.pow(smooth(-0.03, 0.3, elev), 0.75);
     } else {
       sun.position.copy(moonDir).multiplyScalar(70);
       sun.color.copy(PAL.moon);
@@ -433,9 +435,9 @@ export function createWorld(scene, renderer, quality) {
     }
     hemi.color.copy(new THREE.Color().copy(PAL.hemiSkyNight).lerp(PAL.hemiSkyDay, day));
     hemi.groundColor.copy(new THREE.Color().copy(PAL.hemiGroundNight).lerp(PAL.hemiGroundDay, day));
-    hemi.intensity = 0.62 + day * 0.72;
+    hemi.intensity = 0.48 + day * 0.46;
     scene.fog.color.copy(hor);
-    renderer.toneMappingExposure = 0.92 + day * 0.12;
+    renderer.toneMappingExposure = 0.94 + day * 0.1;
 
     state = { elev, day, night, dusk, sunDir, hours };
     return state;
