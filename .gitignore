@@ -1,0 +1,8 @@
+node_modules/
+build/
+android/build/
+android/assets/
+android/keystore.jks
+shots/
+*.log
+*.idsig

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 432 432">
+  <!-- 轻微水波底盘 -->
+  <ellipse cx="216" cy="292" rx="150" ry="34" fill="#dff6ff" opacity="0.0"/>
+  
+<g transform="translate(210 230) rotate(-10) scale(0.86)">
+  <ellipse cx="0" cy="92" rx="150" ry="26" fill="#052a44" opacity="0.45"/>
+  <!-- 木板 -->
+  <g stroke="#4a2a10" stroke-width="7" stroke-linejoin="round">
+    <rect x="-142" y="-58" width="60" height="120" rx="9" fill="#d79a55"/>
+    <rect x="-78" y="-58" width="54" height="120" rx="9" fill="#c88a46"/>
+    <rect x="-20" y="-58" width="46" height="120" rx="9" fill="#dba05c"/>
+    <rect x="30" y="-58" width="44" height="120" rx="9" fill="#c5853f"/>
+    <rect x="78" y="-58" width="62" height="120" rx="9" fill="#d2924e"/>
+  </g>
+  <!-- 木纹 -->
+  <g stroke="#8f5a28" stroke-width="3" opacity="0.55" fill="none">
+    <path d="M-112 -40 C -104 -10, -120 20, -112 52"/><path d="M-52 -40 C -44 -8, -58 24, -50 52"/>
+    <path d="M4 -40 C 12 -12, 0 18, 6 50"/><path d="M52 -40 C 58 -10, 46 20, 53 50"/>
+    <path d="M108 -40 C 116 -10, 104 22, 110 52"/><path d="M-88 62 L 92 62" stroke-width="0"/>
+  </g>
+  <!-- 横梁 -->
+  <g stroke="#4a2a10" stroke-width="6" fill="#b4762f">
+    <rect x="-118" y="-46" width="236" height="20" rx="8"/>
+    <rect x="-118" y="26" width="236" height="20" rx="8"/>
+  </g>
+  <!-- 绳结 -->
+  <g fill="#e9d2a4" stroke="#7a5a2c" stroke-width="4">
+    <circle cx="-110" cy="-36" r="10"/><circle cx="110" cy="-36" r="10"/>
+    <circle cx="-110" cy="36" r="10"/><circle cx="110" cy="36" r="10"/>
+  </g>
+  <!-- 铁钩 -->
+  <g transform="translate(128 -72) rotate(24)">
+    <path d="M0 -12 C 26 -12, 44 8, 44 30 C 44 50, 28 62, 10 60 C -4 58, -10 48, -4 40" fill="none" stroke="#2b3440" stroke-width="13" stroke-linecap="round"/>
+    <path d="M0 -12 C 26 -12, 44 8, 44 30 C 44 50, 28 62, 10 60" fill="none" stroke="#8fa2b3" stroke-width="5" stroke-linecap="round"/>
+    <path d="M-6 -22 L 8 -12 L -2 2" fill="#2b3440"/>
+  </g>
+  <!-- 垂下的绳子 -->
+  <path d="M118 -52 C 132 -30, 150 -20, 156 -2" fill="none" stroke="#e3c58a" stroke-width="9" stroke-linecap="round"/>
+</g>
+</svg>
