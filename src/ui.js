@@ -59,6 +59,7 @@ export class UI {
       prompt: $('prompt'), promptText: $('promptText'), promptKey: $('promptKey'),
       dockBtn: $('dockBtn'), toasts: $('toasts'), hotbar: $('hotbar'),
       buildSheet: $('buildSheet'), buildHint: $('buildHint'), buildCards: $('buildCards'),
+      buildIcon: $('buildIcon'), buildName: $('buildName'), buildDesc: $('buildDesc'), buildReq: $('buildReq'),
       btnPlace: $('btnPlace'), btnCancelBuild: $('btnCancelBuild'),
       aimHint: $('aimHint'), crosshair: $('crosshair'),
       btnUse: $('btnUse'), btnUseText: $('btnUseText'), btnUseIcon: $('btnUseIcon'), btnInteract: $('btnInteract'),
@@ -110,14 +111,10 @@ export class UI {
 
   buildBuildCards() {
     this.el.buildCards.innerHTML = BUILDS.map((b) => `
-      <button class="bcard" data-build="${b.id}">
-        ${icon(b.icon)}
-        <span class="bn">${b.name}</span>
-        <span class="bc" data-cost></span>
-      </button>`).join('');
-    this.bcards = {};
-    this.el.buildCards.querySelectorAll('.bcard').forEach((b) => {
-      this.bcards[b.dataset.build] = b;
+      <button class="btab" data-build="${b.id}" title="${b.name}">${icon(b.icon)}</button>`).join('');
+    this.btabs = {};
+    this.el.buildCards.querySelectorAll('.btab').forEach((b) => {
+      this.btabs[b.dataset.build] = b;
       b.addEventListener('click', () => {
         this.audio.init(); this.audio.play('click');
         this.game.setBuildMode(b.dataset.build);
@@ -716,8 +713,9 @@ export class UI {
       const isDay = g.world.state.day > 0.35;
       if (L.isDay !== isDay) { L.isDay = isDay; this.el.dayIcon.innerHTML = icon(isDay ? 'sun' : 'moon'); }
     }
-    // 交叉提示
-    const hint = g.state === 'playing' ? (g.aimHint || '') : '';
+    // 交叉提示（建造菜单展开时由面板显示提示，避免重复）
+    const hammerMenu = g.state === 'playing' && g.tool === 'hammer' && !this.modalOpen && !g.buildMode;
+    const hint = g.state === 'playing' && !hammerMenu ? (g.aimHint || '') : '';
     if (L.hint !== hint) { L.hint = hint; this.el.aimHint.textContent = hint; }
     // 互动提示
     const pr = (g.state === 'playing' && g.prompt && !g.buildMode) ? g.prompt.text : '';
@@ -754,27 +752,39 @@ export class UI {
         b.querySelector('.lock').classList.toggle('hidden', !locked);
       }
     }
-    // 建造条
-    const showBuild = g.state === 'playing' && g.tool === 'hammer' && !this.modalOpen && !g.buildMode;
+    // 建造菜单（选择模式：居中 Raft 面板+Γ 形页签；放置模式：快捷栏上方紧凑条）
+    const showBuild = hammerMenu;
     const showBuildActive = g.state === 'playing' && g.tool === 'hammer' && !this.modalOpen && !!g.buildMode;
     const showSheet = showBuild || showBuildActive;
-    if (L.showSheet !== showSheet) {
-      L.showSheet = showSheet;
+    if (L.showSheet !== showSheet || L.sheetPlacing !== showBuildActive) {
+      L.showSheet = showSheet; L.sheetPlacing = showBuildActive;
       this.el.buildSheet.classList.toggle('hidden', !showSheet);
-      this.el.hud.classList.toggle('sheet-on', showSheet);
+      this.el.buildSheet.classList.toggle('placing', showBuildActive);
+      this.el.hud.classList.toggle('sheet-on', showBuildActive);
     }
     if (showSheet) {
-      if (L.buildHint !== g.aimHint) { L.buildHint = g.aimHint; this.el.buildHint.textContent = g.aimHint || '选择要建造的设施'; }
+      const selId = g.buildMode || L.buildSel || BUILDS[0].id;
+      const selDef = BUILDS.find((b) => b.id === selId) || BUILDS[0];
       for (const b of BUILDS) {
-        const card = this.bcards[b.id];
+        const tab = this.btabs[b.id];
         const afford = g.canAfford(b.cost);
-        if (card._afford !== afford) {
-          card._afford = afford;
-          card.querySelector('[data-cost]').innerHTML = Object.keys(b.cost).map((k) => `<span class="${g.count(k) >= b.cost[k] ? '' : 'no'}">${ITEMS[k].name}×${b.cost[k]}</span>`).join(' ');
-        }
-        card.classList.toggle('sel', g.buildMode === b.id);
-        card.classList.toggle('dis', !afford && g.buildMode !== b.id);
+        const sel = selId === b.id;
+        if (tab._sel !== sel) { tab._sel = sel; tab.classList.toggle('sel', sel); }
+        if (tab._afford !== afford) { tab._afford = afford; tab.classList.toggle('dis', !afford); }
       }
+      const reqSig = selId + '|' + Object.keys(selDef.cost).map((k) => k + ':' + g.count(k)).join(',');
+      if (L.buildSig !== reqSig) {
+        L.buildSig = reqSig; L.buildSel = selId;
+        this.el.buildIcon.innerHTML = icon(selDef.icon);
+        this.el.buildName.textContent = selDef.name;
+        this.el.buildDesc.textContent = selDef.desc || '';
+        this.el.buildReq.innerHTML = Object.keys(selDef.cost).map((k) => {
+          const need = selDef.cost[k], have = g.count(k), ok = have >= need;
+          return `<div class="bs-req-item">${icon(ITEMS[k].icon)}<span>${ITEMS[k].name}</span><span class="cnt ${ok ? 'ok' : 'no'}">${have}/${need}</span></div>`;
+        }).join('');
+      }
+      const bHint = showBuildActive ? (g.aimHint || '') : (g.aimHint || '点击右侧图标选择要建造的设施');
+      if (L.buildHint !== bHint) { L.buildHint = bHint; this.el.buildHint.textContent = bHint; }
       const placeVis = !!g.buildMode;
       if (L.placeVis !== placeVis) {
         L.placeVis = placeVis;
@@ -782,10 +792,9 @@ export class UI {
         this.el.btnCancelBuild.classList.toggle('hidden', !placeVis);
       }
       if (placeVis) {
-        const def = BUILDS.find((b) => b.id === g.buildMode);
         const ok = !!(g.buildCandidate && g.buildCandidate.valid);
         this.el.btnPlace.disabled = !ok;
-        const txt = '放置 ' + def.name;
+        const txt = '放置 ' + selDef.name;
         if (L.placeTxt !== txt) { L.placeTxt = txt; this.el.btnPlace.textContent = txt; }
       }
     }

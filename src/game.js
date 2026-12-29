@@ -1572,7 +1572,7 @@ export class Game {
       return '';
     }
     if (this.tool === 'spear') return this.shark && (this.shark.state === 'approach' || this.shark.state === 'bite') ? '鲨鱼正在啃筏！瞄准它点击「突刺」' : '鲨鱼啃筏时靠近它点击「突刺」';
-    if (this.tool === 'hammer') return '从下方选择要建造的设施';
+    if (this.tool === 'hammer') return '点击右侧图标选择要建造的设施';
     return '';
   }
 

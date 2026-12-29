@@ -55,9 +55,8 @@ button:active{transform:scale(.97)}
 
 #dockBtn{position:absolute;left:50%;bottom:168px;transform:translateX(-50%);pointer-events:auto;display:flex;align-items:center;gap:7px;background:linear-gradient(180deg,#8c5c33,#734827);border:2px solid #d9c08f;color:var(--cream);font-weight:800;font-size:14px;letter-spacing:1px;padding:7px 18px;border-radius:6px;box-shadow:0 3px 0 rgba(20,12,4,.6),0 8px 16px rgba(0,0,0,.35);text-shadow:0 1px 2px rgba(0,0,0,.5)}
 #dockBtn b{font-size:11px;background:rgba(255,255,255,.18);border:1px solid rgba(214,189,142,.5);padding:1px 6px;border-radius:4px}
-/* 建造条展开时，把互动提示与停靠按钮抬到建造条上方，避免遮挡 */
-#hud.sheet-on #prompt{bottom:240px}
-#hud.sheet-on #dockBtn{bottom:284px}
+/* 放置模式底栏展开时，把停靠按钮抬到上方避免遮挡 */
+#hud.sheet-on #dockBtn{bottom:184px}
 
 #toasts{position:absolute;left:calc(18px + var(--sal));bottom:calc(206px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:4px;align-items:flex-start}
 .toast{display:flex;align-items:center;gap:6px;background:rgba(28,18,9,.62);border:1.5px solid rgba(214,189,142,.42);border-radius:5px;padding:3px 11px 3px 5px;font-size:13px;font-weight:600;color:var(--cream);text-shadow:0 1px 2px rgba(0,0,0,.6);animation:toastIn .22s ease,toastOut .4s ease 2.1s forwards;box-shadow:0 2px 8px rgba(0,0,0,.3)}
@@ -81,20 +80,47 @@ button:active{transform:scale(.97)}
 .slot .lock{position:absolute;right:3px;top:3px;width:16px;height:16px;opacity:.9}
 .slot .lock svg{width:16px;height:16px;filter:none}
 
-/* 建造条（Raft 风格米色方格） */
-#buildSheet{position:absolute;left:50%;bottom:112px;transform:translateX(-50%);width:min(660px,94vw);background:linear-gradient(180deg,rgba(146,97,58,.97),rgba(118,76,43,.97));border:2.5px solid var(--line);border-radius:8px;box-shadow:0 0 0 2px rgba(214,189,142,.28),0 10px 26px rgba(0,0,0,.45);color:var(--cream);padding:8px 12px 10px;pointer-events:auto}
-#buildSheet .bs-title{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:800;letter-spacing:1.5px;color:var(--cream);margin-bottom:6px;gap:10px;text-shadow:0 1px 2px rgba(0,0,0,.45)}
-#buildSheet .bs-title span:last-child{font-size:11.5px;font-weight:600;color:var(--cream2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#buildCards{display:flex;gap:6px}
-.bcard{flex:1;min-width:0;background:linear-gradient(180deg,#e2cda0,#cdb381);border:2px solid var(--beiged);border-radius:5px;padding:5px 4px 6px;display:flex;flex-direction:column;align-items:center;gap:2px;position:relative;box-shadow:inset 0 2px 0 rgba(255,255,255,.26),inset 0 -3px 0 rgba(80,50,20,.22)}
-.bcard svg{width:31px;height:31px;filter:drop-shadow(0 1px 1px rgba(60,36,16,.3))}
-.bcard .bn{font-size:11.5px;font-weight:800;color:#3c2410}
-.bcard .bc{font-size:9.5px;font-weight:700;color:#6b4a24;text-align:center;line-height:1.25;white-space:nowrap}
-.bcard .bc .no{color:#b8322c}
-.bcard.sel{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold),0 0 12px rgba(255,214,120,.5);background:linear-gradient(180deg,#f0debc,#dcc594)}
-.bcard.dis{opacity:.55}
-.bs-actions{display:flex;gap:8px;justify-content:center;margin-top:7px}
-.bs-actions .btn{padding:6px 20px;font-size:13px;letter-spacing:2px}
+/* 建造菜单（仿 Raft 官方：木质信息面板 + 右侧 Γ 形米色图标页签） */
+#buildSheet{position:absolute;left:50%;top:50%;transform:translate(-50%,-52%);display:flex;align-items:flex-start;pointer-events:auto;z-index:6;filter:drop-shadow(0 12px 24px rgba(0,0,0,.45))}
+.bs-main{width:232px;background:linear-gradient(180deg,#94633c,#845732);border:2.5px solid var(--line);border-radius:6px;box-shadow:0 0 0 2px rgba(214,189,142,.24);padding:11px 12px 10px;display:flex;flex-direction:column;align-items:center;color:var(--cream);flex:none}
+.bs-icon{width:62px;height:62px;border-radius:5px;background:linear-gradient(180deg,#e2cda0,#cdb381);border:2px solid var(--beiged);box-shadow:inset 0 2px 0 rgba(255,255,255,.26),inset 0 -3px 0 rgba(80,50,20,.22);display:flex;align-items:center;justify-content:center;flex:none}
+.bs-icon svg{width:44px;height:44px}
+.bs-name{margin-top:7px;font-size:16px;font-weight:800;letter-spacing:3px;color:#f8efdb;text-shadow:0 1px 2px rgba(0,0,0,.45);text-align:center}
+.bs-name::after{content:"";display:block;height:2px;margin:5px auto 0;width:88%;background:rgba(58,34,16,.65);border-radius:1px}
+.bs-desc{margin-top:5px;font-size:10.5px;line-height:1.45;color:var(--cream2);text-align:center}
+.bs-req{margin-top:7px;width:100%;display:flex;flex-direction:column;gap:3px}
+.bs-req-item{display:flex;align-items:center;gap:6px;padding:3px 5px;background:rgba(58,34,16,.4);border-radius:4px;font-size:12px;font-weight:700;color:var(--cream)}
+.bs-req-item svg{width:23px;height:23px;flex:none;background:linear-gradient(180deg,#e2cda0,#cdb381);border:1.5px solid var(--beiged);border-radius:4px;padding:2px}
+.bs-req-item .cnt{margin-left:auto;font-weight:800}
+.bs-req-item .cnt.ok{color:#a9dd7a}
+.bs-req-item .cnt.no{color:#f08a7f}
+.bs-hint{margin-top:7px;font-size:11px;line-height:1.4;color:#efd9ac;text-align:center;min-height:15px}
+.bs-actions{display:flex;gap:6px;justify-content:center;margin-top:6px}
+.bs-actions .btn{padding:5px 16px;font-size:13px;letter-spacing:2px}
+#buildCards{display:grid;grid-template-columns:repeat(3,46px);grid-auto-rows:46px;gap:5px;margin-left:-2.5px;margin-top:10px}
+#buildCards>:nth-child(1){grid-column:1;grid-row:1}
+#buildCards>:nth-child(2){grid-column:2;grid-row:1}
+#buildCards>:nth-child(3){grid-column:3;grid-row:1}
+#buildCards>:nth-child(4){grid-column:1;grid-row:2}
+.btab{width:46px;height:46px;border-radius:5px;background:linear-gradient(180deg,#e2cda0,#cdb381);border:2px solid var(--beiged);box-shadow:inset 0 2px 0 rgba(255,255,255,.28),inset 0 -3px 0 rgba(80,50,20,.25);display:flex;align-items:center;justify-content:center;transition:border-color .1s,box-shadow .1s,transform .08s,filter .1s}
+.btab svg{width:31px;height:31px;filter:drop-shadow(0 1px 1px rgba(60,36,16,.3))}
+.btab:hover{filter:brightness(1.06)}
+.btab.sel{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold),inset 0 2px 0 rgba(255,255,255,.35),0 0 12px rgba(255,214,120,.5);transform:translateY(-2px)}
+.btab.dis{opacity:.62}
+/* 放置模式：收成快捷栏上方的紧凑条（仿 Raft 手持蓝图时的底部提示） */
+#buildSheet.placing{top:auto;bottom:112px;transform:translateX(-50%);filter:none}
+#buildSheet.placing .bs-main{width:auto;max-width:min(680px,94vw);flex-direction:row;gap:9px;padding:6px 10px;align-items:center}
+#buildSheet.placing .bs-icon{width:44px;height:44px}
+#buildSheet.placing .bs-icon svg{width:32px;height:32px}
+#buildSheet.placing .bs-name{margin-top:0;font-size:13.5px;letter-spacing:1.5px;white-space:nowrap}
+#buildSheet.placing .bs-name::after{display:none}
+#buildSheet.placing .bs-desc{display:none}
+#buildSheet.placing .bs-req{margin-top:0;width:auto;flex-direction:row;gap:4px}
+#buildSheet.placing .bs-req-item{padding:2px 5px;font-size:11.5px;white-space:nowrap}
+#buildSheet.placing .bs-req-item svg{width:20px;height:20px}
+#buildSheet.placing .bs-hint{display:none}
+#buildSheet.placing .bs-actions{margin-top:0}
+#buildSheet.placing #buildCards{display:none}
 
 /* 通用按钮（Raft 米色木牌 / 绿色确认） */
 .btn{padding:9px 24px;border-radius:5px;font-size:15px;font-weight:800;letter-spacing:.5px;border:2px solid var(--line);background:linear-gradient(180deg,#efdfb8,#d1b987);color:#3c2410;box-shadow:0 3px 0 rgba(35,20,8,.55),0 6px 14px rgba(0,0,0,.28);transition:transform .08s ease,filter .12s ease}
@@ -121,8 +147,8 @@ body.touch #toasts{left:calc(12px + var(--sal));top:calc(134px + env(safe-area-i
 body.touch #hotbar{bottom:calc(8px + env(safe-area-inset-bottom,0px));padding:4px 6px;gap:4px}
 body.touch .slot{width:48px;height:48px}
 body.touch .slot svg{width:31px;height:31px}
-body.touch #buildSheet{bottom:88px}
-body.touch #hud.sheet-on #dockBtn{bottom:224px}
+body.touch #buildSheet.placing{bottom:88px}
+body.touch #hud.sheet-on #dockBtn{bottom:168px}
 #joyZone{position:absolute;left:var(--sal);bottom:env(safe-area-inset-bottom,0px);width:44vw;height:62vh;max-width:330px;max-height:300px;pointer-events:auto}
 #joyBase{position:absolute;left:28px;bottom:26px;width:118px;height:118px;border-radius:50%;background:rgba(40,26,12,.22);border:2px solid rgba(240,224,190,.42);backdrop-filter:blur(2px);transition:opacity .15s}
 #joyKnob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:radial-gradient(circle at 38% 32%,#f1e2bd,#cdb381);border:2px solid var(--beiged);box-shadow:0 3px 8px rgba(0,0,0,.4)}
@@ -236,6 +262,15 @@ body.touch #hud.sheet-on #dockBtn{bottom:224px}
   .dt-name{font-size:14.5px}
   .rp-item{font-size:12px;padding:4px 5px}
   .rp-item svg{width:22px;height:22px}
+  .bs-main{width:196px;padding:9px 10px 8px}
+  .bs-icon{width:52px;height:52px}
+  .bs-icon svg{width:36px;height:36px}
+  #buildCards{grid-template-columns:repeat(3,42px);grid-auto-rows:42px;gap:4px}
+  .btab{width:42px;height:42px}
+  .btab svg{width:28px;height:28px}
+  #buildSheet.placing .bs-main{flex-wrap:wrap;justify-content:center;gap:5px 7px;padding:5px 8px}
+  #buildSheet.placing .bs-req{display:none}
+  #buildSheet.placing .bs-name{font-size:12.5px}
 }
 
 /* ============ 覆盖层：主菜单 / 暂停 / 死亡（Raft 纯文字列表风格） ============ */
@@ -301,15 +336,23 @@ body.touch #hud.sheet-on #dockBtn{bottom:224px}
   .slot svg{width:30px;height:30px}
   #prompt{bottom:94px;font-size:12.5px;padding:4px 12px 4px 6px}
   #dockBtn{bottom:136px;font-size:12.5px;padding:5px 14px}
-  #hud.sheet-on #prompt{bottom:196px}
-  #hud.sheet-on #dockBtn{bottom:238px}
-  #buildSheet{bottom:84px;padding:5px 8px 6px}
-  body.touch #hud.sheet-on #dockBtn{bottom:212px}
-  #buildSheet .bs-title{margin-bottom:4px;font-size:11.5px}
-  .bcard{padding:3px 3px 4px}
-  .bcard svg{width:24px;height:24px}
-  .bcard .bn{font-size:10.5px}
-  .bcard .bc{font-size:8.5px}
+  #hud.sheet-on #dockBtn{bottom:136px}
+  .bs-main{width:196px;padding:8px 10px 7px}
+  .bs-icon{width:48px;height:48px}
+  .bs-icon svg{width:34px;height:34px}
+  .bs-name{font-size:14px;margin-top:5px}
+  .bs-desc{font-size:10px;margin-top:3px}
+  .bs-req{margin-top:5px;gap:2px}
+  .bs-req-item{font-size:11px;padding:2px 4px}
+  .bs-req-item svg{width:20px;height:20px}
+  .bs-hint{margin-top:5px;font-size:10px}
+  #buildCards{grid-template-columns:repeat(3,42px);grid-auto-rows:42px;gap:4px;margin-top:8px}
+  .btab{width:42px;height:42px}
+  .btab svg{width:28px;height:28px}
+  #buildSheet.placing{bottom:84px}
+  #buildSheet.placing .bs-icon{width:38px;height:38px}
+  #buildSheet.placing .bs-icon svg{width:28px;height:28px}
+  #buildSheet.placing .bs-req-item{font-size:10.5px}
   #aimHint{top:calc(50% + 24px);font-size:11px}
   .rl-main{font-size:clamp(42px,11vmin,70px)}
   .menu-sub{margin:6px 0 8px;font-size:11.5px}
@@ -361,12 +404,18 @@ body.touch #hud.sheet-on #dockBtn{bottom:224px}
   <div id="toasts"></div>
   <div id="hotbar"></div>
   <div id="buildSheet" class="hidden">
-    <div class="bs-title"><span style="flex:none">建造</span><span id="buildHint"></span></div>
-    <div id="buildCards"></div>
-    <div class="bs-actions">
-      <button id="btnPlace" class="btn primary hidden">放置</button>
-      <button id="btnCancelBuild" class="btn ghost hidden">取消</button>
+    <div class="bs-main">
+      <div class="bs-icon" id="buildIcon"></div>
+      <div class="bs-name" id="buildName"></div>
+      <div class="bs-desc" id="buildDesc"></div>
+      <div class="bs-req" id="buildReq"></div>
+      <div class="bs-hint" id="buildHint"></div>
+      <div class="bs-actions">
+        <button id="btnPlace" class="btn primary hidden">放置</button>
+        <button id="btnCancelBuild" class="btn ghost hidden">取消</button>
+      </div>
     </div>
+    <div id="buildCards"></div>
   </div>
   <div id="touch">
     <div id="joyZone"><div id="joyBase"><div id="joyKnob"></div></div></div>

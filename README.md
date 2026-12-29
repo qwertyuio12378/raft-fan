@@ -4,8 +4,14 @@
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - 在线试玩：https://qwertyuio12378.github.io/raft-fan/
-- Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.2.0.apk
-- 版本：v1.2.0（versionCode 3，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线）
+- Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.2.1.apk
+- 版本：v1.2.1（versionCode 4，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线）
+
+## v1.2.1 建造菜单对齐真实 Raft
+
+- 建造锤菜单改为 Raft 官方样式：居中木质信息面板（选中建筑大图标、名称、说明、材料需求「已有/需要」，足够绿色、不足红色）+ 面板右侧 Γ 形（横排 + 竖列）米色方格图标页签，选中金框高亮、材料不足变暗。
+- 选中建筑进入放置模式后，面板收成快捷栏上方的紧凑条：图标 + 名称 + 材料需求 + 绿色「放置」/ 米色「取消」，不再遮挡画面中心的绿色蓝图幽灵；取消后回到选择菜单并记住上次选择。
+- 操作提示改为「点击右侧图标选择要建造的设施」，菜单展开时隐藏屏幕中央重复提示。
 
 ## v1.2.0 UI 重做：对齐《Raft》官方界面
 
@@ -56,7 +62,7 @@
 
 ```
 index.html              单文件成品（游戏本体，已内联 Three.js 与全部代码）
-raft-fan-v1.2.0.apk     Android 安装包（WebView 离线壳 + 同一份 index.html）
+raft-fan-v1.2.1.apk     Android 安装包（WebView 离线壳 + 同一份 index.html）
 src/                    源码（config / textures / world / models / fx / audio / game / ui / main）
 build.mjs               esbuild 打包并内联为单文件 index.html
 android/                Android 壳工程（MainActivity.java、资源、图标、build_apk.sh）
@@ -68,5 +74,5 @@ tests/                  Playwright 无头自动化测试与截图脚本
 ```bash
 npm install          # three / esbuild / playwright-core
 node build.mjs       # 生成 index.html
-bash android/build_apk.sh   # 生成 raft-fan-v1.2.0.apk（需要 Android SDK 34 build-tools 与 JDK 17）
+bash android/build_apk.sh   # 生成 raft-fan-v1.2.1.apk（需要 Android SDK 34 build-tools 与 JDK 17）
 ```
