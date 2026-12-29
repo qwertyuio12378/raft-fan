@@ -4,8 +4,16 @@
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - 在线试玩：https://qwertyuio12378.github.io/raft-fan/
-- Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.0.0.apk
-- 版本：v1.0.0（versionCode 1，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线）
+- Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.1.0.apk
+- 版本：v1.1.0（versionCode 2，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线）
+
+## v1.1.0 画质升级
+
+- 后期处理：HDR 泛光（UnrealBloom）+ ACES 输出 + 电影调色（冷暖分离、暗角、抖动去色带），仅中/高画质启用，低画质自动关闭。
+- 天空：三层星空、银河带、流星、双层云（积云受光面 + 高层卷云）、黄昏粉紫反日带、HDR 太阳圆盘。
+- 海面：多频解析涟漪 + 噪声梯度碎浪、三瓣太阳高光与闪烁、破碎波峰白沫与泡沫丝线、小岛双圈拍岸浪花、木筏四周拍打浪花。
+- 模型：真实小叶几何棕榈冠与灌木、草丛/花簇/苔藓岩石、车削玻璃罐净水器、石灶炭火烤架（跳动余烬与火星）、绳索浮筒收集网、漂流瓶/塑料罐/木箱/浮桶/破损叶片等漂浮物、带鳃裂与多鳍的鲨鱼（游动尾迹水花）、第一人称手臂握持模型。
+- 贴图：甲板木板（钉头/端头压暗）、木箱、草丛、树皮环纹、岩石、金属、蓝桶等全部重绘并加细颗粒与磨损。
 
 ## 画质与 3D 表现
 
@@ -37,7 +45,7 @@
 
 ```
 index.html              单文件成品（游戏本体，已内联 Three.js 与全部代码）
-raft-fan-v1.0.0.apk     Android 安装包（WebView 离线壳 + 同一份 index.html）
+raft-fan-v1.1.0.apk     Android 安装包（WebView 离线壳 + 同一份 index.html）
 src/                    源码（config / textures / world / models / fx / audio / game / ui / main）
 build.mjs               esbuild 打包并内联为单文件 index.html
 android/                Android 壳工程（MainActivity.java、资源、图标、build_apk.sh）
@@ -49,5 +57,5 @@ tests/                  Playwright 无头自动化测试与截图脚本
 ```bash
 npm install          # three / esbuild / playwright-core
 node build.mjs       # 生成 index.html
-bash android/build_apk.sh   # 生成 raft-fan-v1.0.0.apk（需要 Android SDK 34 build-tools 与 JDK 17）
+bash android/build_apk.sh   # 生成 raft-fan-v1.1.0.apk（需要 Android SDK 34 build-tools 与 JDK 17）
 ```

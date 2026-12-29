@@ -26,138 +26,262 @@ function toTex(c, { repeat = true, srgb = true, aniso = 4 } = {}) {
   return t;
 }
 
-function woodCanvas(base1, base2, dark, seed) {
+// 木纹生成器：vertical=true 时纹理方向沿画布 Y 轴
+function paintWood(ctx, w, h, opt) {
+  const { seed, base1, base2, dark, light, vertical = false, knots = 3, lines = 70, edge = 0.35, cracks = 3 } = opt;
   const r = rng(seed);
-  return makeCanvas(512, 512, (ctx, w, h) => {
-    const g = ctx.createLinearGradient(0, 0, w, h);
-    g.addColorStop(0, base1); g.addColorStop(0.5, base2); g.addColorStop(1, base1);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-    // 大块色斑
-    for (let i = 0; i < 26; i++) {
-      const x = r() * w, y = r() * h, rw = 60 + r() * 180, rh = 22 + r() * 46;
-      ctx.globalAlpha = 0.05 + r() * 0.08;
-      ctx.fillStyle = r() > 0.5 ? '#fff0d0' : dark;
-      ctx.beginPath(); ctx.ellipse(x, y, rw, rh, (r() - 0.5) * 0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.save();
+  if (vertical) { ctx.translate(w, 0); ctx.rotate(Math.PI / 2); const t = w; w = h; h = t; }
+  const g = ctx.createLinearGradient(0, 0, w, h);
+  g.addColorStop(0, base1); g.addColorStop(0.5, base2); g.addColorStop(1, base1);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  // 大块色斑（顺纹方向拉长）
+  for (let i = 0; i < 30; i++) {
+    const x = r() * w, y = r() * h, rw = 70 + r() * 220, rh = 14 + r() * 34;
+    ctx.globalAlpha = 0.05 + r() * 0.09;
+    ctx.fillStyle = r() > 0.5 ? light : dark;
+    ctx.beginPath(); ctx.ellipse(x, y, rw, rh, (r() - 0.5) * 0.18, 0, Math.PI * 2); ctx.fill();
+  }
+  // 长年轮线
+  ctx.globalAlpha = 1;
+  for (let i = 0; i < lines; i++) {
+    const y0 = r() * h;
+    const amp = 2 + r() * 7, freq = 0.004 + r() * 0.007, ph = r() * 6.28;
+    ctx.beginPath();
+    for (let x = -12; x <= w + 12; x += 12) {
+      const y = y0 + Math.sin(x * freq + ph) * amp + Math.sin(x * freq * 3.1 + ph * 2) * amp * 0.22;
+      if (x === -12) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
-    // 木纹长线
-    ctx.globalAlpha = 1;
-    for (let i = 0; i < 64; i++) {
-      const y0 = r() * h;
-      const amp = 4 + r() * 12, freq = 0.004 + r() * 0.008, ph = r() * 6.28;
+    const isDark = r() > 0.3;
+    ctx.strokeStyle = isDark ? dark : light;
+    ctx.globalAlpha = isDark ? 0.14 + r() * 0.3 : 0.1 + r() * 0.22;
+    ctx.lineWidth = 0.6 + r() * 1.9;
+    ctx.stroke();
+  }
+  // 木节（带周围绕纹）
+  for (let k = 0; k < knots; k++) {
+    const kx = 70 + r() * (w - 140), ky = 50 + r() * (h - 100);
+    for (let ring = 6; ring >= 1; ring--) {
       ctx.beginPath();
-      for (let x = -10; x <= w + 10; x += 10) {
-        const y = y0 + Math.sin(x * freq + ph) * amp + Math.sin(x * freq * 2.7 + ph * 2) * amp * 0.25;
-        if (x === -10) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      const isDark = r() > 0.32;
-      ctx.strokeStyle = isDark ? dark : '#ffe4bd';
-      ctx.globalAlpha = isDark ? 0.16 + r() * 0.34 : 0.1 + r() * 0.2;
-      ctx.lineWidth = 0.7 + r() * 2.2;
-      ctx.stroke();
+      ctx.ellipse(kx, ky, ring * 6.5, ring * 2.6, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = dark; ctx.globalAlpha = 0.14 + (6 - ring) * 0.055;
+      ctx.lineWidth = 1.3; ctx.stroke();
     }
-    // 木节
-    for (let k = 0; k < 3; k++) {
-      const kx = 60 + r() * (w - 120), ky = 70 + r() * (h - 140);
-      for (let ring = 5; ring >= 1; ring--) {
-        ctx.beginPath();
-        ctx.ellipse(kx, ky, ring * 5.5, ring * 3.1, 0.2, 0, Math.PI * 2);
-        ctx.strokeStyle = dark; ctx.globalAlpha = 0.18 + (5 - ring) * 0.06;
-        ctx.lineWidth = 1.4; ctx.stroke();
-      }
-      ctx.beginPath(); ctx.ellipse(kx, ky, 4, 2.4, 0.2, 0, Math.PI * 2);
-      ctx.fillStyle = dark; ctx.globalAlpha = 0.55; ctx.fill();
-    }
-    // 细颗粒
-    ctx.globalAlpha = 1;
-    for (let i = 0; i < 1800; i++) {
-      ctx.fillStyle = r() > 0.5 ? '#fff2d8' : dark;
-      ctx.globalAlpha = 0.04 + r() * 0.06;
-      ctx.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2);
-    }
-    // 上下压边
+    ctx.beginPath(); ctx.ellipse(kx, ky, 4.2, 2.0, 0, 0, Math.PI * 2);
+    ctx.fillStyle = dark; ctx.globalAlpha = 0.6; ctx.fill();
+  }
+  // 干裂纹
+  for (let i = 0; i < cracks; i++) {
+    let x = r() * w, y = r() * h;
+    ctx.strokeStyle = dark; ctx.globalAlpha = 0.35 + r() * 0.2; ctx.lineWidth = 0.8 + r() * 1.0;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    for (let k = 0; k < 5; k++) { x += 26 + r() * 44; y += (r() - 0.5) * 5; ctx.lineTo(x, y); }
+    ctx.stroke();
+  }
+  // 细颗粒
+  for (let i = 0; i < 2400; i++) {
+    ctx.fillStyle = r() > 0.5 ? light : dark;
+    ctx.globalAlpha = 0.035 + r() * 0.06;
+    ctx.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+function woodCanvas(base1, base2, dark, seed, light = '#ffe8c4') {
+  return makeCanvas(512, 512, (ctx, w, h) => {
+    paintWood(ctx, w, h, { seed, base1, base2, dark, light, knots: 3, lines: 70, cracks: 3 });
+    // 上下压边（板与板之间的阴影）
     const eg = ctx.createLinearGradient(0, 0, 0, h);
-    eg.addColorStop(0, 'rgba(60,30,10,0.35)'); eg.addColorStop(0.06, 'rgba(60,30,10,0)');
-    eg.addColorStop(0.94, 'rgba(60,30,10,0)'); eg.addColorStop(1, 'rgba(60,30,10,0.35)');
+    eg.addColorStop(0, 'rgba(52,26,8,0.42)'); eg.addColorStop(0.07, 'rgba(52,26,8,0)');
+    eg.addColorStop(0.93, 'rgba(52,26,8,0)'); eg.addColorStop(1, 'rgba(52,26,8,0.42)');
     ctx.fillStyle = eg; ctx.fillRect(0, 0, w, h);
+    // 左右磨损亮边
+    const lg = ctx.createLinearGradient(0, 0, w, 0);
+    lg.addColorStop(0, 'rgba(255,236,200,0.10)'); lg.addColorStop(0.04, 'rgba(0,0,0,0)');
+    lg.addColorStop(0.96, 'rgba(0,0,0,0)'); lg.addColorStop(1, 'rgba(60,30,10,0.14)');
+    ctx.fillStyle = lg; ctx.fillRect(0, 0, w, h);
+  });
+}
+
+// 木筏甲板专用木板：木纹沿画布 Y 轴（贴合 BoxGeometry 顶面 v→z 的走向）
+function deckCanvas(seed) {
+  return makeCanvas(512, 512, (ctx, w, h) => {
+    paintWood(ctx, w, h, { seed, base1: '#c98f52', base2: '#b87a3d', dark: '#6a3f1c', light: '#ffe2b4', vertical: true, knots: 2, lines: 62, cracks: 4 });
+    // 板头压暗（两端）
+    const eg = ctx.createLinearGradient(0, 0, 0, h);
+    eg.addColorStop(0, 'rgba(48,24,8,0.5)'); eg.addColorStop(0.09, 'rgba(48,24,8,0.04)');
+    eg.addColorStop(0.91, 'rgba(48,24,8,0.04)'); eg.addColorStop(1, 'rgba(48,24,8,0.5)');
+    ctx.fillStyle = eg; ctx.fillRect(0, 0, w, h);
+    // 板边高光/阴影（左右边）
+    const lg = ctx.createLinearGradient(0, 0, w, 0);
+    lg.addColorStop(0, 'rgba(255,230,190,0.16)'); lg.addColorStop(0.08, 'rgba(0,0,0,0)');
+    lg.addColorStop(0.92, 'rgba(0,0,0,0)'); lg.addColorStop(1, 'rgba(40,20,6,0.35)');
+    ctx.fillStyle = lg; ctx.fillRect(0, 0, w, h);
+    // 钉头
+    ctx.fillStyle = '#3d2a18';
+    for (const u of [0.22, 0.78]) for (const v of [0.10, 0.90]) {
+      ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.arc(w * u, h * v, 5, 0, 6.3); ctx.fill();
+      ctx.globalAlpha = 0.5; ctx.fillStyle = '#8a6a4a'; ctx.beginPath(); ctx.arc(w * u - 1.5, h * v - 1.5, 2, 0, 6.3); ctx.fill();
+      ctx.fillStyle = '#3d2a18';
+    }
+  });
+}
+
+// 物资箱贴图：横板 + 斜撑 + 边框 + 金属包角
+function crateCanvas(seed) {
+  return makeCanvas(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#b47c42'; ctx.fillRect(0, 0, w, h);
+    const r = rng(seed);
+    // 四行横板
+    for (let row = 0; row < 4; row++) {
+      const y0 = row * 128;
+      const shades = ['#c58a4d', '#b97e42', '#cc9257', '#b2783d'];
+      ctx.fillStyle = shades[row % 4]; ctx.fillRect(0, y0, w, 128);
+      const g = ctx.createLinearGradient(0, y0, 0, y0 + 128);
+      g.addColorStop(0, 'rgba(255,225,180,0.18)'); g.addColorStop(0.12, 'rgba(0,0,0,0)');
+      g.addColorStop(0.88, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(40,20,6,0.45)');
+      ctx.fillStyle = g; ctx.fillRect(0, y0, w, 128);
+      // 木纹
+      ctx.strokeStyle = 'rgba(90,52,22,0.35)';
+      for (let i = 0; i < 14; i++) {
+        const yy = y0 + 10 + r() * 108;
+        ctx.lineWidth = 0.8 + r() * 1.6; ctx.globalAlpha = 0.3 + r() * 0.3;
+        ctx.beginPath();
+        for (let x = 0; x <= w; x += 24) { const py = yy + Math.sin(x * 0.012 + i) * 5; if (!x) ctx.moveTo(x, py); else ctx.lineTo(x, py); }
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      // 板缝
+      ctx.fillStyle = 'rgba(30,16,6,0.75)'; ctx.fillRect(0, y0 - 3, w, 6);
+    }
+    // 斜撑
+    ctx.save();
+    ctx.translate(w / 2, h / 2); ctx.rotate(-Math.PI / 4);
+    ctx.fillStyle = '#a86f38'; ctx.fillRect(-w * 0.72, -34, w * 1.44, 68);
+    ctx.strokeStyle = 'rgba(40,22,8,0.6)'; ctx.lineWidth = 6; ctx.strokeRect(-w * 0.72, -34, w * 1.44, 68);
+    ctx.strokeStyle = 'rgba(255,220,170,0.22)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-w * 0.72, -22); ctx.lineTo(w * 0.72, -22); ctx.stroke();
+    ctx.restore();
+    // 外框
+    ctx.strokeStyle = '#8a5a2c'; ctx.lineWidth = 34; ctx.strokeRect(17, 17, w - 34, h - 34);
+    ctx.strokeStyle = 'rgba(40,22,8,0.65)'; ctx.lineWidth = 5; ctx.strokeRect(2, 2, w - 4, h - 4); ctx.strokeRect(34, 34, w - 68, h - 68);
+    // 金属包角
+    for (const [cx, cy] of [[34, 34], [w - 34, 34], [34, h - 34], [w - 34, h - 34]]) {
+      ctx.fillStyle = '#6d7880'; ctx.fillRect(cx - 22, cy - 22, 44, 44);
+      ctx.fillStyle = '#9ba7ae'; ctx.fillRect(cx - 22, cy - 22, 44, 10);
+      ctx.fillStyle = '#2b3338';
+      ctx.beginPath(); ctx.arc(cx - 9, cy - 8, 4, 0, 6.3); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + 9, cy + 8, 4, 0, 6.3); ctx.fill();
+    }
+    // 做旧斑点
+    for (let i = 0; i < 40; i++) {
+      ctx.fillStyle = r() > 0.5 ? '#5c3a1b' : '#e7bd85'; ctx.globalAlpha = 0.08 + r() * 0.12;
+      ctx.beginPath(); ctx.ellipse(r() * w, r() * h, 8 + r() * 30, 4 + r() * 12, r() * 3, 0, 6.3); ctx.fill();
+    }
+  });
+}
+
+// 草丛贴图（透明底）
+function grassBladeCanvas(seed) {
+  return makeCanvas(256, 256, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const r = rng(seed);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 22; i++) {
+      const x0 = w * (0.16 + 0.68 * r());
+      const lean = (r() - 0.5) * 110;
+      const hgt = h * (0.42 + 0.52 * r());
+      const w0 = 7 + r() * 8;
+      const g = ctx.createLinearGradient(0, h, 0, h - hgt);
+      const c1 = ['#3f7f2c', '#4b8f33', '#54a03a'][i % 3];
+      const c2 = ['#7dc654', '#93d463', '#a8e072'][i % 3];
+      g.addColorStop(0, c1); g.addColorStop(0.7, c2); g.addColorStop(1, '#c4ea86');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(x0 - w0 / 2, h);
+      ctx.quadraticCurveTo(x0 - w0 * 0.4 + lean * 0.4, h - hgt * 0.6, x0 + lean, h - hgt);
+      ctx.quadraticCurveTo(x0 + w0 * 0.4 + lean * 0.4, h - hgt * 0.55, x0 + w0 / 2, h);
+      ctx.closePath(); ctx.fill();
+    }
   });
 }
 
 export function makeTextures() {
   const T = {};
 
-  T.wood = toTex(woodCanvas('#cb9057', '#bd7f45', '#6e431f', 11));
-  T.woodDark = toTex(woodCanvas('#8f5e36', '#7d4f2c', '#472a12', 23));
-  T.woodLight = toTex(woodCanvas('#dfa96a', '#ce9352', '#8a5a2c', 37));
+  T.wood = toTex(woodCanvas('#d0995f', '#bd8045', '#6a401d', 11));
+  T.woodDark = toTex(woodCanvas('#956339', '#81522c', '#482a12', 23, '#e6c496'));
+  T.woodLight = toTex(woodCanvas('#e3ad6f', '#d09455', '#8a5a2c', 37, '#fff0d2'));
+  T.woodDeck = toTex(deckCanvas(53));
+  T.crate = toTex(crateCanvas(67), { repeat: false });
 
-  // 树皮（横向环纹）
+  // 棕榈树皮（横向环纹 + 竖向纤维）
   T.bark = toTex(makeCanvas(256, 512, (ctx, w, h) => {
     const r = rng(77);
     const g = ctx.createLinearGradient(0, 0, w, 0);
-    g.addColorStop(0, '#8d6138'); g.addColorStop(0.5, '#a77848'); g.addColorStop(1, '#7f5630');
+    g.addColorStop(0, '#8a5d36'); g.addColorStop(0.35, '#b58551'); g.addColorStop(0.65, '#a67847'); g.addColorStop(1, '#7c522e');
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-    for (let y = 0; y < h; y += 26 + r() * 14) {
-      ctx.strokeStyle = 'rgba(60,36,16,0.55)'; ctx.lineWidth = 3 + r() * 3;
-      ctx.beginPath();
-      for (let x = 0; x <= w; x += 16) {
-        const yy = y + Math.sin(x * 0.04 + y) * 4;
-        if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
-      }
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(230,190,140,0.25)'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(0, y + 6); ctx.lineTo(w, y + 5); ctx.stroke();
+    // 竖向纤维
+    for (let i = 0; i < 90; i++) {
+      ctx.strokeStyle = r() > 0.5 ? 'rgba(225,190,140,0.20)' : 'rgba(54,32,12,0.28)';
+      ctx.lineWidth = 0.8 + r() * 1.6;
+      const x = r() * w; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + (r() - 0.5) * 10, h); ctx.stroke();
     }
-    for (let i = 0; i < 900; i++) {
-      ctx.fillStyle = r() > 0.5 ? '#5d3d1f' : '#d9b184';
-      ctx.globalAlpha = 0.12 + r() * 0.15;
-      ctx.fillRect(r() * w, r() * h, 2, 2 + r() * 5);
+    // 横向环纹（带高光与阴影）
+    for (let y = 10; y < h; y += 30 + r() * 14) {
+      ctx.strokeStyle = 'rgba(50,28,10,0.62)'; ctx.lineWidth = 4 + r() * 3;
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 16) { const yy = y + Math.sin(x * 0.045 + y) * 4; if (!x) ctx.moveTo(x, yy); else ctx.lineTo(x, yy); }
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(244,208,156,0.4)'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(0, y - 5); ctx.lineTo(w, y - 4); ctx.stroke();
+    }
+    for (let i = 0; i < 700; i++) {
+      ctx.fillStyle = r() > 0.5 ? '#5d3d1f' : '#e2ba88';
+      ctx.globalAlpha = 0.1 + r() * 0.14; ctx.fillRect(r() * w, r() * h, 2, 2 + r() * 5);
     }
   }));
 
-  // 棕榈叶（带透明通道）
+  // 棕榈叶（带透明通道，供漂浮叶片与旧贴图使用）
   T.leaf = toTex(makeCanvas(256, 512, (ctx, w, h) => {
     ctx.clearRect(0, 0, w, h);
     const cx = w / 2;
-    // 叶片刻线
     for (let v = 0.03; v < 0.985; v += 0.022) {
       const t = v;
       const halfW = (w * 0.47) * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.02 + 0.02)), 0.5) * (0.82 + 0.18 * Math.sin(t * 60));
       const y = h - t * h;
-      const dir = Math.sign(Math.sin(t * 60));
-      const len = halfW * (0.92 + 0.08 * dir);
+      const len = halfW * (0.92 + 0.08 * Math.sign(Math.sin(t * 60)));
       const g = ctx.createLinearGradient(cx, y, cx + len, y - 14);
-      g.addColorStop(0, '#4a9c3c'); g.addColorStop(0.5, '#6ec254'); g.addColorStop(1, '#93dc68');
+      g.addColorStop(0, '#3f8f33'); g.addColorStop(0.5, '#63b94a'); g.addColorStop(1, '#8fd664');
       ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(cx, y + 6);
-      ctx.quadraticCurveTo(cx + len * 0.55, y - 2, cx + len, y - 22);
-      ctx.lineTo(cx + len * 0.96, y - 6);
-      ctx.quadraticCurveTo(cx + len * 0.5, y + 2, cx, y - 4);
-      ctx.closePath(); ctx.fill();
-      // 左侧
-      ctx.beginPath();
-      ctx.moveTo(cx, y + 6);
-      ctx.quadraticCurveTo(cx - len * 0.55, y - 2, cx - len, y - 22);
-      ctx.lineTo(cx - len * 0.96, y - 6);
-      ctx.quadraticCurveTo(cx - len * 0.5, y + 2, cx, y - 4);
-      ctx.closePath(); ctx.fill();
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx, y + 6);
+        ctx.quadraticCurveTo(cx + s * len * 0.55, y - 2, cx + s * len, y - 22);
+        ctx.lineTo(cx + s * len * 0.96, y - 6);
+        ctx.quadraticCurveTo(cx + s * len * 0.5, y + 2, cx, y - 4);
+        ctx.closePath(); ctx.fill();
+      }
     }
-    // 中脉
     const mg = ctx.createLinearGradient(0, 0, 0, h);
-    mg.addColorStop(0, '#3a7a2e'); mg.addColorStop(0.5, '#6db84a'); mg.addColorStop(1, '#3a7a2e');
+    mg.addColorStop(0, '#38742c'); mg.addColorStop(0.5, '#69b246'); mg.addColorStop(1, '#38742c');
     ctx.strokeStyle = mg; ctx.lineWidth = 10; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(cx, h - 4); ctx.lineTo(cx, 6); ctx.stroke();
-    ctx.strokeStyle = 'rgba(210,240,160,0.5)'; ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(214,242,168,0.55)'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(cx, h - 8); ctx.lineTo(cx, 14); ctx.stroke();
   }), { repeat: false });
+
+  // 草丛（透明底）
+  T.grassBlade = toTex(grassBladeCanvas(19), { repeat: false });
 
   // 沙子
   T.sand = toTex(makeCanvas(512, 512, (ctx, w, h) => {
     const r = rng(5);
     const g = ctx.createLinearGradient(0, 0, w, h);
-    g.addColorStop(0, '#ead7a4'); g.addColorStop(0.5, '#e2cc94'); g.addColorStop(1, '#ead7a4');
+    g.addColorStop(0, '#efdcab'); g.addColorStop(0.5, '#e5cf98'); g.addColorStop(1, '#efdcab');
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 9; i++) {
-      ctx.strokeStyle = 'rgba(180,150,95,0.22)'; ctx.lineWidth = 2 + r() * 2;
+    for (let i = 0; i < 11; i++) {
+      ctx.strokeStyle = 'rgba(178,146,92,0.24)'; ctx.lineWidth = 2 + r() * 2.4;
       ctx.beginPath();
       const y0 = r() * h;
       for (let x = 0; x <= w; x += 24) {
@@ -166,85 +290,105 @@ export function makeTextures() {
       }
       ctx.stroke();
     }
-    for (let i = 0; i < 2600; i++) {
-      ctx.fillStyle = r() > 0.5 ? '#fff3d2' : '#b9995f';
+    for (let i = 0; i < 4200; i++) {
+      ctx.fillStyle = r() > 0.5 ? '#fff4d6' : '#b0904f';
       ctx.globalAlpha = 0.12 + r() * 0.22;
-      const s = 1 + r() * 2.2;
+      const s = 1 + r() * 2.4;
       ctx.fillRect(r() * w, r() * h, s, s);
     }
   }));
   T.sand.repeat.set(5, 5);
 
-  // 地形细节（灰度乘法贴图）
-  T.ground = toTex(makeCanvas(256, 256, (ctx, w, h) => {
+  // 地形细节（灰度乘法贴图）：大块色斑 + 细碎草叶笔触
+  T.ground = toTex(makeCanvas(512, 512, (ctx, w, h) => {
     const r = rng(91);
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 70; i++) {
-      ctx.fillStyle = r() > 0.4 ? '#e6e6e6' : '#f5f5f5';
-      ctx.globalAlpha = 0.5;
-      ctx.beginPath(); ctx.ellipse(r() * w, r() * h, 10 + r() * 36, 8 + r() * 22, r() * 3, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 90; i++) {
+      ctx.fillStyle = r() > 0.45 ? '#e2e2e2' : '#f6f6f6';
+      ctx.globalAlpha = 0.42;
+      ctx.beginPath(); ctx.ellipse(r() * w, r() * h, 16 + r() * 60, 12 + r() * 34, r() * 3, 0, Math.PI * 2); ctx.fill();
     }
-    for (let i = 0; i < 1400; i++) {
-      ctx.fillStyle = r() > 0.5 ? '#d9d9d9' : '#ffffff';
-      ctx.globalAlpha = 0.35;
+    // 细碎草笔触
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 2400; i++) {
+      const x = r() * w, y = r() * h;
+      ctx.strokeStyle = r() > 0.5 ? '#cfcfcf' : '#ffffff';
+      ctx.globalAlpha = 0.4;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (r() - 0.5) * 5, y - 3 - r() * 5); ctx.stroke();
+    }
+    for (let i = 0; i < 2000; i++) {
+      ctx.fillStyle = r() > 0.5 ? '#d6d6d6' : '#ffffff';
+      ctx.globalAlpha = 0.3;
       ctx.fillRect(r() * w, r() * h, 2, 2);
     }
   }));
-  T.ground.repeat.set(3, 3);
+  T.ground.repeat.set(4, 4);
 
   // 岩石
-  T.rock = toTex(makeCanvas(256, 256, (ctx, w, h) => {
+  T.rock = toTex(makeCanvas(512, 512, (ctx, w, h) => {
     const r = rng(41);
-    ctx.fillStyle = '#98a1a7'; ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 55; i++) {
-      ctx.fillStyle = r() > 0.5 ? '#b3bcc2' : '#7b858c';
-      ctx.globalAlpha = 0.28 + r() * 0.25;
-      ctx.beginPath(); ctx.ellipse(r() * w, r() * h, 12 + r() * 46, 8 + r() * 26, r() * 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#9aa0a2'; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 70; i++) {
+      ctx.fillStyle = r() > 0.5 ? '#b5bab8' : '#7c8285';
+      ctx.globalAlpha = 0.22 + r() * 0.22;
+      ctx.beginPath(); ctx.ellipse(r() * w, r() * h, 16 + r() * 70, 10 + r() * 40, r() * 3, 0, Math.PI * 2); ctx.fill();
     }
-    for (let i = 0; i < 8; i++) {
-      ctx.strokeStyle = 'rgba(70,78,84,0.55)'; ctx.lineWidth = 1.5 + r() * 2;
+    // 暖色风化斑
+    for (let i = 0; i < 30; i++) {
+      ctx.fillStyle = '#b39a7a'; ctx.globalAlpha = 0.1 + r() * 0.14;
+      ctx.beginPath(); ctx.ellipse(r() * w, r() * h, 12 + r() * 44, 8 + r() * 24, r() * 3, 0, Math.PI * 2); ctx.fill();
+    }
+    // 裂缝
+    for (let i = 0; i < 12; i++) {
+      ctx.strokeStyle = 'rgba(58,64,68,0.6)'; ctx.lineWidth = 1.5 + r() * 2.4;
       ctx.beginPath();
       let x = r() * w, y = r() * h; ctx.moveTo(x, y);
-      for (let k = 0; k < 4; k++) { x += (r() - 0.5) * 70; y += (r() - 0.5) * 70; ctx.lineTo(x, y); }
+      for (let k = 0; k < 5; k++) { x += (r() - 0.5) * 90; y += (r() - 0.5) * 80; ctx.lineTo(x, y); }
       ctx.stroke();
     }
-    for (let i = 0; i < 500; i++) {
-      ctx.fillStyle = r() > 0.5 ? '#ffffff' : '#4b545a';
-      ctx.globalAlpha = 0.08 + r() * 0.1;
-      ctx.fillRect(r() * w, r() * h, 2, 2);
+    for (let i = 0; i < 1400; i++) {
+      ctx.fillStyle = r() > 0.5 ? '#ffffff' : '#454c50';
+      ctx.globalAlpha = 0.06 + r() * 0.1;
+      ctx.fillRect(r() * w, r() * h, 2 + r() * 2, 2 + r() * 2);
     }
   }));
 
-  // 金属（带锈迹）
+  // 金属（带锈迹与划痕）
   T.metal = toTex(makeCanvas(256, 256, (ctx, w, h) => {
     const r = rng(63);
     const g = ctx.createLinearGradient(0, 0, w, h);
-    g.addColorStop(0, '#9fa9b1'); g.addColorStop(0.5, '#8693a0'); g.addColorStop(1, '#9aa5ad');
+    g.addColorStop(0, '#a7b1b9'); g.addColorStop(0.5, '#8a97a3'); g.addColorStop(1, '#a1acb4');
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 40; i++) {
-      ctx.strokeStyle = r() > 0.5 ? 'rgba(235,240,245,0.35)' : 'rgba(60,70,80,0.35)';
+    for (let i = 0; i < 60; i++) {
+      ctx.strokeStyle = r() > 0.5 ? 'rgba(240,246,250,0.4)' : 'rgba(52,62,72,0.4)';
       ctx.lineWidth = 1;
       const y = r() * h, x = r() * w;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 20 + r() * 60, y + (r() - 0.5) * 10); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 20 + r() * 70, y + (r() - 0.5) * 10); ctx.stroke();
     }
-    for (let i = 0; i < 26; i++) {
-      ctx.fillStyle = '#b4633a'; ctx.globalAlpha = 0.1 + r() * 0.32;
-      ctx.beginPath(); ctx.ellipse(r() * w, r() * h, 6 + r() * 24, 4 + r() * 14, r() * 3, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 30; i++) {
+      ctx.fillStyle = '#b4633a'; ctx.globalAlpha = 0.1 + r() * 0.34;
+      ctx.beginPath(); ctx.ellipse(r() * w, r() * h, 6 + r() * 26, 4 + r() * 16, r() * 3, 0, Math.PI * 2); ctx.fill();
     }
   }));
 
-  // 塑料桶
+  // 塑料桶（带竖向高光与加强筋）
   T.barrel = toTex(makeCanvas(256, 256, (ctx, w, h) => {
     const g = ctx.createLinearGradient(0, 0, w, 0);
-    g.addColorStop(0, '#2e6cb2'); g.addColorStop(0.35, '#4f95dd'); g.addColorStop(0.65, '#3c82cc'); g.addColorStop(1, '#2b63a4');
+    g.addColorStop(0, '#255a99'); g.addColorStop(0.25, '#3f7fc9'); g.addColorStop(0.45, '#5b9ee6'); g.addColorStop(0.7, '#3a79c2'); g.addColorStop(1, '#235490');
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(235,246,255,0.9)';
-    ctx.fillRect(0, 30, w, 22); ctx.fillRect(0, h - 52, w, 16);
-    ctx.fillStyle = 'rgba(20,50,90,0.35)';
-    ctx.fillRect(0, 26, w, 5); ctx.fillRect(0, 52, w, 5); ctx.fillRect(0, h - 36, w, 5);
+    // 加强筋
+    for (const y of [44, 118, 192]) {
+      ctx.fillStyle = 'rgba(14,40,78,0.45)'; ctx.fillRect(0, y, w, 10);
+      ctx.fillStyle = 'rgba(190,224,255,0.45)'; ctx.fillRect(0, y + 10, w, 5);
+    }
+    // 标签白带
+    ctx.fillStyle = 'rgba(240,248,255,0.92)'; ctx.fillRect(0, 76, w, 30);
+    ctx.fillStyle = 'rgba(40,90,150,0.55)'; ctx.fillRect(30, 84, 70, 14);
+    ctx.fillStyle = 'rgba(40,90,150,0.4)'; ctx.fillRect(120, 84, 46, 14);
     const r = rng(3);
-    for (let i = 0; i < 60; i++) {
-      ctx.fillStyle = r() > 0.5 ? '#e8f2ff' : '#1e4a80'; ctx.globalAlpha = 0.1 + r() * 0.15;
+    for (let i = 0; i < 80; i++) {
+      ctx.fillStyle = r() > 0.5 ? '#e8f2ff' : '#1e4a80'; ctx.globalAlpha = 0.08 + r() * 0.14;
       ctx.fillRect(r() * w, r() * h, 2 + r() * 8, 1 + r() * 3);
     }
   }));

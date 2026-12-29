@@ -37,8 +37,9 @@ export class UI {
     this.joy = { id: null, x: 0, y: 0 };
     this.look = { id: null, x: 0, y: 0 };
     this.locked = false;
-    this.isTouch = (('ontouchstart' in window) || navigator.maxTouchPoints > 0) && !location.search.includes('notouch');
-    if (location.search.includes('touch=1') || window.__FORCE_TOUCH__) this.isTouch = true;
+    const _qs = new URLSearchParams(location.search);
+    this.isTouch = (('ontouchstart' in window) || navigator.maxTouchPoints > 0) && !_qs.has('notouch');
+    if (_qs.get('touch') === '1' || window.__FORCE_TOUCH__) this.isTouch = true;
 
     this.el = {
       hud: $('hud'), menu: $('menu'), pause: $('pause'), death: $('death'), modal: $('modal'), modalCard: $('modalCard'),

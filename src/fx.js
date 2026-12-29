@@ -4,7 +4,7 @@ import * as THREE from 'three';
 export function createFx(scene, T) {
   const softTex = T.soft;
   const sprites = [];
-  const POOL = 64;
+  const POOL = 96;
   for (let i = 0; i < POOL; i++) {
     const mat = new THREE.SpriteMaterial({ map: softTex, transparent: true, depthWrite: false, opacity: 0 });
     const sp = new THREE.Sprite(mat);
@@ -13,8 +13,8 @@ export function createFx(scene, T) {
     sprites.push({ sp, life: 0, max: 1, vel: new THREE.Vector3(), grav: 0, s0: 0.1, s1: 1, op: 0.8, active: false });
   }
   const rings = [];
-  for (let i = 0; i < 8; i++) {
-    const geo = new THREE.RingGeometry(0.42, 0.55, 28);
+  for (let i = 0; i < 10; i++) {
+    const geo = new THREE.RingGeometry(0.47, 0.535, 32);
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
     const m = new THREE.Mesh(geo, mat);
@@ -83,7 +83,7 @@ export function createFx(scene, T) {
       const k = r.life / r.max;
       if (k >= 1) { r.active = false; r.mesh.visible = false; continue; }
       r.mesh.scale.setScalar(r.from + (r.to - r.from) * (1 - Math.pow(1 - k, 2)));
-      r.mesh.material.opacity = r.op * (1 - k);
+      r.mesh.material.opacity = r.op * 0.62 * (1 - k) * (k < 0.12 ? k / 0.12 : 1);
     }
   }
 

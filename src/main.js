@@ -1,5 +1,10 @@
 // 入口：渲染器、世界、游戏、UI、主循环、画质与生命周期
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Game } from './game.js';
 import { createWorld } from './world.js';
 import { createMaterials, createTileGeometries, makeHandTools } from './models.js';
@@ -21,6 +26,55 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.06, 700);
 scene.add(camera);
+
+// ---------------- 后期处理：HDR 泛光 + ACES 输出 + 电影调色（暗角/冷暖分离） ----------------
+const GradeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uVignette: { value: 0.34 },
+    uSat: { value: 1.09 },
+    uContrast: { value: 1.045 },
+  },
+  vertexShader: /* glsl */`
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse;
+    uniform float uVignette, uSat, uContrast;
+    varying vec2 vUv;
+    void main() {
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      // 饱和度
+      c = mix(vec3(l), c, uSat);
+      // 对比度（以中灰为轴）
+      c = (c - 0.5) * uContrast + 0.5;
+      // 冷暗部 / 暖高光
+      float sh = 1.0 - smoothstep(0.0, 0.48, l);
+      float hi = smoothstep(0.52, 1.0, l);
+      c += vec3(-0.012, 0.006, 0.026) * sh;
+      c += vec3(0.028, 0.008, -0.02) * hi;
+      // 暗角
+      vec2 q = vUv - 0.5;
+      float v = smoothstep(0.86, 0.26, length(q * vec2(1.0, 1.22)));
+      c *= mix(1.0 - uVignette, 1.0, v);
+      // 细微抖动消除渐变色带
+      float dth = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+      c += dth * (1.5 / 255.0);
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+    }`,
+};
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.3, 0.55, 0.87);
+composer.addPass(bloomPass);
+const outputPass = new OutputPass();
+composer.addPass(outputPass);
+const gradePass = new ShaderPass(GradeShader);
+composer.addPass(gradePass);
+let useComposer = true;
+const noPost = params.has('nopost');
 
 // 画质
 let quality = 'high';
@@ -70,14 +124,20 @@ function applyQuality(q, silent = false) {
     if (world.sun.shadow.map) { world.sun.shadow.map.dispose(); world.sun.shadow.map = null; }
   }
   game.debrisBudget = q === 'low' ? 14 : 20;
+  useComposer = q !== 'low' && !noPost;
+  if (q === 'high') { bloomPass.strength = 0.3; bloomPass.radius = 0.55; bloomPass.threshold = 0.87; gradePass.uniforms.uSat.value = 1.07; gradePass.uniforms.uVignette.value = 0.3; }
+  else if (q === 'medium') { bloomPass.strength = 0.2; bloomPass.radius = 0.46; bloomPass.threshold = 0.9; gradePass.uniforms.uSat.value = 1.05; gradePass.uniforms.uVignette.value = 0.26; }
   resize();
   if (ui) { ui.syncQuality(q); if (!silent) { ui.lastHud = {}; } }
 }
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  renderer.setPixelRatio(Math.max(0.6, baseRatio * renderScale));
+  const pr = Math.max(0.6, baseRatio * renderScale);
+  renderer.setPixelRatio(pr);
   renderer.setSize(w, h, false);
+  composer.setPixelRatio(pr);
+  composer.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
@@ -175,7 +235,7 @@ function loop(now) {
     camera.position.set(f[0], f[1], f[2]); camera.lookAt(f[3], f[4], f[5]);
     camera.fov = f[6] || 60; camera.updateProjectionMatrix();
   }
-  renderer.render(scene, camera);
+  if (useComposer && !noPost) composer.render(); else renderer.render(scene, camera);
 
   // 自适应内部分辨率（仅游戏进行中，FPS 过低时逐级降低像素比）
   if (adaptive && game.state === 'playing') {
@@ -223,7 +283,7 @@ window.__nativeBack = function () {
 
 // 调试 / 自动化测试接口
 window.__RAFT = {
-  game, ui, renderer, scene, camera, world, applyQuality, enterMenuScene, onNewGame, onContinue, onPause, onResume, onMenu,
+  game, ui, renderer, scene, camera, world, composer, bloomPass, gradePass, applyQuality, enterMenuScene, onNewGame, onContinue, onPause, onResume, onMenu,
   ready: true, version: VERSION,
   aimAt(x, y, z) {
     const p = game.player;

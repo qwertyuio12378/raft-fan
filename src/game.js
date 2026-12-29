@@ -96,7 +96,7 @@ export class Game {
   _initFxObjects() {
     // 钩爪飞行模型
     const hookMesh = new THREE.Group();
-    const metal = new THREE.MeshStandardMaterial({ color: 0xc2ced6, roughness: 0.35, metalness: 0.85 });
+    const metal = new THREE.MeshStandardMaterial({ color: 0xc8d3da, roughness: 0.3, metalness: 0.3 });
     const arc = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.032, 6, 16, Math.PI * 1.4), metal);
     arc.rotation.z = -2.2;
     hookMesh.add(arc);
@@ -156,7 +156,7 @@ export class Game {
     const group = new THREE.Group();
     const { x, z } = this.tileWorld(gx, gz);
     group.position.set(x, DECK_Y, z);
-    const mesh = createTileMesh(this.geos, bites, this.M.wood);
+    const mesh = createTileMesh(this.geos, bites, this.M.woodDeck);
     mesh.rotation.y = rot * Math.PI / 2;
     group.add(mesh);
     this.scene.add(group);
@@ -167,7 +167,7 @@ export class Game {
 
   setTileBites(tile, bites) {
     tile.bites = bites;
-    const newMesh = createTileMesh(this.geos, bites, this.M.wood);
+    const newMesh = createTileMesh(this.geos, bites, this.M.woodDeck);
     newMesh.rotation.y = tile.mesh.rotation.y;
     tile.group.remove(tile.mesh);
     tile.group.add(newMesh);
@@ -1114,6 +1114,15 @@ export class Game {
         s.radius = SHARK.circleMin + 3; s.hp = 3; s.tile = null;
       }
     }
+    // 尾迹水花
+    if (s.state !== 'bite' && s.state !== 'retreat') {
+      s.wakeT = (s.wakeT || 0) - dt;
+      if (s.wakeT <= 0) {
+        s.wakeT = 0.2;
+        const bx = s.pos.x - Math.sin(s.yaw) * 1.6, bz = s.pos.z - Math.cos(s.yaw) * 1.6;
+        this.fx.emit({ x: bx, y: 0.12, z: bz }, { count: 1, life: 0.8, size0: 0.22, size1: 0.9, color: 0xe8fbff, opacity: 0.3, vel: [0, 0.25, 0], spread: 0.55, lift: 0.4 });
+      }
+    }
     // 应用显示
     s.group.position.copy(s.pos);
     s.group.rotation.set(s.pitch, s.yaw, s.roll, 'YXZ');
@@ -1293,6 +1302,20 @@ export class Game {
     }
   }
 
+  updateRaftShore() {
+    let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9, any = false;
+    const h = TILE / 2;
+    for (const tile of this.tiles.values()) {
+      any = true;
+      if (tile.x - h < minX) minX = tile.x - h;
+      if (tile.x + h > maxX) maxX = tile.x + h;
+      if (tile.z - h < minZ) minZ = tile.z - h;
+      if (tile.z + h > maxZ) maxZ = tile.z + h;
+    }
+    if (!any) { this.world.setRaftShore(0, 0, 1, 1, false); return; }
+    this.world.setRaftShore((minX + maxX) / 2, (minZ + maxZ) / 2, (maxX - minX) / 2, (maxZ - minZ) / 2, true);
+  }
+
   // ------------------------------------------------------------ 每帧更新
   update(dt) {
     this.time += dt;
@@ -1309,6 +1332,7 @@ export class Game {
 
     // 昼夜
     this.world.setTime(this.hours());
+    this.updateRaftShore();
 
     // 移动 / 视角
     this.updateMovement(dt);
@@ -1396,6 +1420,7 @@ export class Game {
       s.group.userData.tail.rotation.y = Math.sin(t * 3.2) * 0.28;
     }
     this.world.setTime(this.hours());
+    this.updateRaftShore();
     this.fx.update(dt);
     this.updateCamera(this.camera, t, 'menu');
   }
@@ -1459,9 +1484,17 @@ export class Game {
         const u = st.mesh.userData;
         const lvl = clamp(st.waterReady * 0.5 + st.progress * 0.5, 0.02, 1);
         u.water.scale.y = Math.max(0.02, lvl);
-        u.water.position.y = 0.2 + 0.28 * lvl;
+        u.water.position.y = 0.25 + 0.30 * lvl;
         u.water.visible = lvl > 0.03 || running;
         u.ember.visible = running;
+        if (running) {
+          st.emberT = (st.emberT || 0) - dt;
+          if (st.emberT <= 0) {
+            st.emberT = 0.24;
+            this.fx.emit({ x: tile.x + (Math.random() - 0.5) * 0.16, y: DECK_Y + 0.42, z: tile.z + 0.52 },
+              { count: 1, life: 0.55, size0: 0.055, size1: 0.012, color: 0xffb04a, opacity: 0.9, vel: [0, 0.9, 0], spread: 0.16, lift: 0.5, gravity: -0.3 });
+          }
+        }
       } else if (st.type === 'grill') {
         const active = st.fuel > 0;
         if (active) {
@@ -1489,7 +1522,20 @@ export class Game {
             }
           }
         }
-        st.mesh.userData.ember.visible = active;
+        const u = st.mesh.userData;
+        u.ember.visible = active;
+        if (u.coal) {
+          u.coal.visible = active;
+          if (active) u.coalMat.emissiveIntensity = 0.6 + 0.3 * Math.sin(t * 8.6) + 0.16 * Math.sin(t * 21.0);
+        }
+        if (active) {
+          st.sparkT = (st.sparkT || 0) - dt;
+          if (st.sparkT <= 0) {
+            st.sparkT = 0.16;
+            this.fx.emit({ x: tile.x + (Math.random() - 0.5) * 0.4, y: DECK_Y + 0.8, z: tile.z + (Math.random() - 0.5) * 0.24 },
+              { count: 1, life: 0.62, size0: 0.06, size1: 0.012, color: 0xffa040, opacity: 0.95, vel: [0, 1.3, 0], spread: 0.26, lift: 0.6, gravity: -0.4 });
+          }
+        }
       }
     }
   }
@@ -1599,7 +1645,7 @@ export class Game {
     }
     const cur = tools[this.tool];
     if (cur) {
-      const base = this.tool === 'rod' ? [0.33, -0.29, -0.46] : this.tool === 'spear' ? [0.34, -0.3, -0.5] : this.tool === 'hammer' ? [0.35, -0.3, -0.5] : [0.35, -0.3, -0.5];
+      const base = this.tool === 'rod' ? [0.33, -0.29, -0.46] : this.tool === 'spear' ? [0.34, -0.3, -0.5] : this.tool === 'hammer' ? [0.35, -0.33, -0.52] : [0.35, -0.3, -0.5];
       cur.position.set(base[0] + bobX + ox, base[1] - bobY + oy, base[2] + oz);
       cur.rotation.set(rotX + Math.sin(p.bob * 0.5) * 0.01 * p.bobAmp, (this.tool === 'spear' ? 0.04 : 0) + Math.sin(p.bob) * 0.012 * p.bobAmp, rotZ);
     }

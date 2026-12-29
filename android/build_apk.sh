@@ -8,7 +8,7 @@ if [ -x /home/user/jdk17/bin/javac ]; then export JAVA_HOME=/home/user/jdk17; ex
 BT="$SDK/build-tools/34.0.0"
 PLATFORM="$SDK/platforms/android-34/android.jar"
 OUT="$PROJ/build"
-VERSION="1.0.0"
+VERSION="1.1.0"
 APK_OUT="$ROOT/raft-fan-v${VERSION}.apk"
 
 rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex" "$PROJ/assets"
