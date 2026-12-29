@@ -4,8 +4,18 @@
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - 在线试玩：https://qwertyuio12378.github.io/raft-fan/
-- Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.1.0.apk
-- 版本：v1.1.0（versionCode 2，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线）
+- Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.2.0.apk
+- 版本：v1.2.0（versionCode 3，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线）
+
+## v1.2.0 UI 重做：对齐《Raft》官方界面
+
+- HUD：左下三条 Raft 官方样式状态条（顶部水分 / 中部饱食 / 底部生命，米色条框 + 深棕底槽 + 分段刻度 + 圆形木框徽章剪影图标，生命为红色填充）；底部居中木框底座 10 格风格快捷栏（米色羊皮纸方格、深棕描边、选中格金框上浮并显示名称、木框端头装饰）。
+- 背包与制作：完整复刻 Raft 四栏布局——最左竖排分类页签（全部 / 工具 / 资源）→ 配方列表 → 选中的配方详情与「材料需求 REQUIREMENTS」（每种材料显示 已有/需要，足够绿色、不足红色）+ 绿色「制作 CRAFT」/ 灰色禁用按钮 → 右侧「INVENTORY」独立木框背包面板（全部 / 材料 / 食物筛选页签、5 列米色方格、数量角标、点击食物直接食用、底部木条纹）。
+- 建造条：木纹面板 + 米色方格建造槽（地基 / 收集网 / 净水器 / 烤架），选中金框高亮，材料不足变灰，按钮改为 Raft 绿色确认 / 米色取消；展开时自动把互动提示与停靠按钮抬到上方避免遮挡。
+- 主菜单：帆船暗角背景 + 倾斜「RAFT」粗体字标 + 浮筏余生副标，纯文字列表式菜单项（悬停出现金色三角箭头），底部木牌式画质 / 音效 / 操作说明。
+- 暂停 / 死亡 / 加载页：统一为 Raft 深色遮罩 + 米色文字 + 绿 / 深棕按钮；加载页为 RAFT 字标 + 进度条。
+- 触屏：状态条收纳为左上角紧凑样式（与 Raft 手游版一致），左下半透明摇杆，右下深棕圆形大按钮（金框），提示 / 消息位置自动避让。
+- 图标：新增 Raft 徽章深棕单色剪影图标（水滴 / 鸡腿 / 红心）与分类页签米色剪影图标，与官方 HUD 徽章同风格。
 
 ## v1.1.0 画质升级
 
@@ -40,12 +50,13 @@
 
 - 电脑：WASD / 方向键移动，鼠标视角（点击画面锁定），左键使用工具，E 互动，F 停靠 / 启航，1-4 切换工具，B 背包与制作，Esc 暂停
 - 手机：左下摇杆移动，右侧滑动转视角，右下大按钮使用工具，右下互动按钮，底部快捷栏，右上背包 / 暂停
+- 制作界面：Tab / B 打开；左侧分类 → 中间配方列表 → 右侧材料需求点「制作 CRAFT」；INVENTORY 面板点击食物可直接食用
 
 ## 工程结构
 
 ```
 index.html              单文件成品（游戏本体，已内联 Three.js 与全部代码）
-raft-fan-v1.1.0.apk     Android 安装包（WebView 离线壳 + 同一份 index.html）
+raft-fan-v1.2.0.apk     Android 安装包（WebView 离线壳 + 同一份 index.html）
 src/                    源码（config / textures / world / models / fx / audio / game / ui / main）
 build.mjs               esbuild 打包并内联为单文件 index.html
 android/                Android 壳工程（MainActivity.java、资源、图标、build_apk.sh）
@@ -57,5 +68,5 @@ tests/                  Playwright 无头自动化测试与截图脚本
 ```bash
 npm install          # three / esbuild / playwright-core
 node build.mjs       # 生成 index.html
-bash android/build_apk.sh   # 生成 raft-fan-v1.1.0.apk（需要 Android SDK 34 build-tools 与 JDK 17）
+bash android/build_apk.sh   # 生成 raft-fan-v1.2.0.apk（需要 Android SDK 34 build-tools 与 JDK 17）
 ```

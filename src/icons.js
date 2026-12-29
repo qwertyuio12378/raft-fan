@@ -172,6 +172,14 @@ export const ICONS = {
     <path d="M5.6 14.8 L7.8 17" stroke="${P.sand}" stroke-width="2.2"/>
   `),
   menu: wrap(`<path d="M4 7 H20 M4 12 H20 M4 17 H20" stroke="#fff4de" stroke-width="2.6"/>`),
+  /* ---- Raft 官方 HUD 状态徽章剪影（深棕单色） ---- */
+  r_thirst: wrap(`<path d="M12 2.6 C15.4 7.4 18.4 10.7 18.4 14.3 C18.4 18.1 15.6 20.8 12 20.8 C8.4 20.8 5.6 18.1 5.6 14.3 C5.6 10.7 8.6 7.4 12 2.6 Z" fill="#5a3a1c"/><path d="M9 15.2 C9 16.8 9.8 18 11.2 18.6" stroke="#d8bf90" stroke-width="1.5" stroke-linecap="round" fill="none"/>`),
+  r_hunger: wrap(`<path d="M16.4 4 C19.9 4.9 21.7 8.5 20.3 11.8 C18.9 15.1 15.2 16.5 12.4 15.3 C11.8 15 11.3 14.7 10.9 14.3 L7.5 17.5 C7.9 18.1 7.7 19.1 6.9 19.7 C5.9 20.4 4.4 20.1 3.6 19.1 C2.8 18.1 2.9 16.7 3.9 15.9 C4.5 15.4 5.3 15.3 5.9 15.5 L9.3 12.1 C8.7 9.5 10.3 5.3 13.4 4.3 C14.4 4 15.4 3.9 16.4 4 Z" fill="#5a3a1c"/><circle cx="5.5" cy="17.9" r="1.1" fill="#d8bf90"/><circle cx="7.3" cy="19.2" r="1.1" fill="#d8bf90"/>`),
+  r_heart: wrap(`<path d="M12 20.4 C6.2 16.3 3 13.2 3 9.6 C3 7 5 5.2 7.5 5.2 C9.4 5.2 11 6.2 12 7.9 C13 6.2 14.6 5.2 16.5 5.2 C19 5.2 21 7 21 9.6 C21 13.2 17.8 16.3 12 20.4 Z" fill="#5a3a1c"/><path d="M6 9.6 C6.6 8.2 8 7.8 9.2 8.2" stroke="#d8bf90" stroke-width="1.4" stroke-linecap="round" fill="none"/>`),
+  /* ---- Raft 制作界面左侧分类页签图标（米色剪影） ---- */
+  cg_all: wrap(`<rect x="3.4" y="3.4" width="7.6" height="7.6" rx="1.4" fill="#f0e0b8"/><rect x="13" y="3.4" width="7.6" height="7.6" rx="1.4" fill="#f0e0b8"/><rect x="3.4" y="13" width="7.6" height="7.6" rx="1.4" fill="#f0e0b8"/><rect x="13" y="13" width="7.6" height="7.6" rx="1.4" fill="#f0e0b8"/>`),
+  cg_tool: wrap(`<path d="M4 20 L12.2 11.8" stroke="#f0e0b8" stroke-width="2.8" stroke-linecap="round"/><path d="M10.4 6.4 L15.2 2.2 L21.2 8.2 L17.8 11.6 L15.4 9.4 L12.8 12 Z" fill="#f0e0b8"/>`),
+  cg_res: wrap(`<path d="M4 19.4 C5 11 10.2 4.8 20 4 C19 13 13.8 18.4 5.6 19.6 Z" fill="#f0e0b8"/><path d="M6 18 C9.4 12.8 13.2 9 18 6" stroke="#845732" stroke-width="1.6" stroke-linecap="round" fill="none"/>`),
   close: wrap(`<path d="M6 6 L18 18 M18 6 L6 18" stroke="currentColor" stroke-width="2.6"/>`),
   lock: wrap(`<rect x="5.4" y="10.4" width="13.2" height="9.6" rx="2" fill="${P.mm}" stroke="${P.md}" stroke-width="1.5"/><path d="M8.4 10.4 V8 C8.4 5.8 10 4 12 4 C14 4 15.6 5.8 15.6 8 V10.4" stroke="${P.md}" stroke-width="1.8"/><circle cx="12" cy="15" r="1.4" fill="${P.md}"/>`),
   play: wrap(`<path d="M7.4 4.6 L19.6 12 L7.4 19.4 Z" fill="#ffd77a" stroke="#b9772a" stroke-width="1.6"/>`),

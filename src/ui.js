@@ -23,6 +23,12 @@ function effText(food) {
 function shortPrompt(label) {
   return String(label || '').replace(/^(使用|收取|修理|砍伐|开采|打开|挖|拔|摘|添加|放下)/, '').slice(0, 4) || '互动';
 }
+// Raft 制作界面左侧分类页签（真实 Raft 布局：竖向分类列 + 配方列表 + 材料需求 + INVENTORY）
+const CRAFT_CATS = [
+  { id: 'all', name: '全部', icon: 'cg_all' },
+  { id: 'tool', name: '工具', icon: 'cg_tool', recipes: ['fishing_rod', 'spear'] },
+  { id: 'res', name: '资源', icon: 'cg_res', recipes: ['rope'] },
+];
 
 export class UI {
   constructor(game, opts) {
@@ -31,6 +37,9 @@ export class UI {
     this.audio = opts.audio;
     this.modalKind = null;
     this.openStruct = null;
+    this.craftCat = 'all';
+    this.craftSel = null;
+    this.invTab = 'all';
     this.sp = {};
     this.lastHud = {};
     this.keys = { up: false, down: false, left: false, right: false };
@@ -58,9 +67,9 @@ export class UI {
     };
 
     // 图标注入
-    $('vicHealth').innerHTML = icon('heart');
-    $('vicHunger').innerHTML = icon('hunger');
-    $('vicThirst').innerHTML = icon('thirst');
+    $('vicHealth').innerHTML = icon('r_heart');
+    $('vicHunger').innerHTML = icon('r_hunger');
+    $('vicThirst').innerHTML = icon('r_thirst');
     $('btnCraft').innerHTML = icon('backpack');
     $('btnPause').innerHTML = icon('menu');
     this.el.dayIcon.innerHTML = icon('sun');
@@ -174,6 +183,21 @@ export class UI {
       const id = el.dataset.id;
       const idx = Number(el.dataset.i);
       if (act === 'close') { this.closeModal(); return; }
+      if (act === 'cat') {
+        this.craftCat = id; this.craftSel = null; this.audio.play('click');
+        if (this.modalKind === 'craft') this.renderCraft(true);
+        return;
+      }
+      if (act === 'pick') {
+        this.craftSel = id; this.audio.play('click');
+        if (this.modalKind === 'craft') this.renderCraft(true);
+        return;
+      }
+      if (act === 'invtab') {
+        this.invTab = id; this.audio.play('click');
+        if (this.modalKind === 'craft') this.renderCraft(true);
+        return;
+      }
       if (act === 'consume') {
         g.consumeItem(id);
         if (this.modalKind === 'craft') this.renderCraft(true);
@@ -427,54 +451,93 @@ export class UI {
 
   renderCraft(keepScroll) {
     const g = this.game;
-    const bodyEl = this.el.modalCard.querySelector('.modal-body');
-    const scroll = keepScroll && bodyEl ? bodyEl.scrollTop : 0;
-    const invKeys = Object.keys(ITEMS).filter((k) => g.count(k) > 0);
+    const prevCard = this.el.modalCard;
+    const prevRP = prevCard.querySelector('.rp-list');
+    const prevInv = prevCard.querySelector('.inv-grid');
+    const rpScroll = keepScroll && prevRP ? prevRP.scrollTop : 0;
+    const invScroll = keepScroll && prevInv ? prevInv.scrollTop : 0;
+
+    // 当前分类下的配方
+    const cat = CRAFT_CATS.find((c) => c.id === this.craftCat) || CRAFT_CATS[0];
+    const list = RECIPES.filter((r) => cat.id === 'all' || (cat.recipes || []).includes(r.id));
+    if (!list.find((r) => r.id === this.craftSel)) this.craftSel = list[0] ? list[0].id : null;
+    const selR = list.find((r) => r.id === this.craftSel) || null;
+
+    // 左侧分类列
+    const catsHTML = CRAFT_CATS.map((c) =>
+      `<button class="cat-btn ${c.id === cat.id ? 'on' : ''}" data-act="cat" data-id="${c.id}" title="${c.name}">${icon(c.icon)}</button>`
+    ).join('');
+
+    // 配方列表
+    const rpHTML = list.length ? list.map((r) => {
+      const owned = r.unique && g.tools[r.unique];
+      return `<button class="rp-item ${selR && r.id === selR.id ? 'sel' : ''}" data-act="pick" data-id="${r.id}">
+        ${icon(r.icon)}<span>${r.name}</span>${owned ? '<span class="rp-done">已拥有</span>' : ''}
+      </button>`;
+    }).join('') : `<div class="dt-none" style="padding:10px">这个分类下暂时没有配方</div>`;
+
+    // 配方详情 + 材料需求（仿 Raft REQUIREMENTS 面板）
+    let dtHTML = '';
+    if (selR) {
+      const owned = selR.unique && g.tools[selR.unique];
+      const can = !owned && g.canAfford(selR.cost);
+      const reqHTML = Object.keys(selR.cost).map((k) => {
+        const need = selR.cost[k];
+        const have = g.count(k);
+        const ok = have >= need;
+        return `<div class="dt-req-item">${icon(ITEMS[k].icon)}<span>${ITEMS[k].name}</span>
+          <span class="cnt ${ok ? 'ok' : 'no'}">${have}/${need}</span></div>`;
+      }).join('');
+      dtHTML = `
+        <div class="rp-head">配方</div>
+        <div class="dt-body">
+          <div class="dt-top">${icon(selR.icon)}<div><div class="dt-name">${selR.name}</div><div class="dt-desc">${selR.desc}</div></div></div>
+          <div class="dt-sec">材料需求 REQUIREMENTS</div>
+          <div class="dt-req">${reqHTML}</div>
+          <div class="dt-spacer"></div>
+          <button class="craft-btn" data-act="craft" data-id="${selR.id}" ${can ? '' : 'disabled'}>${owned ? '已拥有' : '制作 CRAFT'}</button>
+        </div>`;
+    } else {
+      dtHTML = `<div class="rp-head">配方</div><div class="dt-body"><div class="dt-none">从左侧选择要制作的物品。</div></div>`;
+    }
+
+    // INVENTORY 网格
+    const tabs = [['all', '全部'], ['mat', '材料'], ['food', '食物']];
+    const tabsHTML = tabs.map(([id, nm]) =>
+      `<button class="inv-tab ${this.invTab === id ? 'on' : ''}" data-act="invtab" data-id="${id}">${nm}</button>`).join('');
+    const invKeys = Object.keys(ITEMS).filter((k) => {
+      if (g.count(k) <= 0) return false;
+      if (this.invTab === 'mat') return ITEMS[k].kind === 'mat';
+      if (this.invTab === 'food') return ITEMS[k].kind === 'food';
+      return true;
+    });
     const invHTML = invKeys.length ? invKeys.map((k) => {
       const def = ITEMS[k];
-      const eff = def.food ? effText(def.food) : '';
-      return `<button class="inv-card ${def.kind === 'food' ? 'edible' : ''}" data-act="consume" data-id="${k}">
-        <span class="ic">×${g.count(k)}</span>${icon(def.icon)}
-        <span class="in">${def.name}</span>${eff ? `<span class="eff">${eff}</span>` : `<span class="eff" style="color:#8a6c48">${def.kind === 'mat' ? '材料' : ''}</span>`}
-      </button>`;
-    }).join('') : `<div class="inv-empty">背包空空的，去海面钩点物资吧</div>`;
+      const cnt = `<span class="ic">${g.count(k)}</span>`;
+      if (def.kind === 'food') {
+        return `<button class="inv-slot edible" data-act="consume" data-id="${k}" title="${def.name}：${def.desc}"><span class="eat">吃</span>${icon(def.icon)}${cnt}</button>`;
+      }
+      return `<div class="inv-slot" title="${def.name}：${def.desc}">${icon(def.icon)}${cnt}</div>`;
+    }).join('') : `<div class="inv-empty">${this.invTab === 'all' ? '背包空空的，去海面钩点物资吧' : '这一类还没有物品'}</div>`;
 
-    const recHTML = RECIPES.map((r) => {
-      const owned = r.unique && g.tools[r.unique];
-      const can = !owned && g.canAfford(r.cost);
-      return `<div class="recipe">
-        ${icon(r.icon)}
-        <div class="ri">
-          <div class="rn">${r.name}${owned ? ' <span style="color:#2c8a44;font-size:11px">（已拥有）</span>' : ''}</div>
-          <div class="rd">${r.desc}</div>
-          <div class="rc">${costHTML(r.cost, g)}</div>
-        </div>
-        <button class="btn small ${can ? 'green' : 'ghost'}" data-act="craft" data-id="${r.id}" ${can ? '' : 'disabled'}>制作</button>
-      </div>`;
-    }).join('');
-
+    this.el.modalCard.className = 'modal-card craft-layout';
     this.el.modalCard.innerHTML = `
-      <div class="modal-head">
-        <span class="mh-ic">${icon('backpack')}</span><h2>背包与制作</h2>
-        <button class="x" data-act="close">${icon('close')}</button>
+      <div class="cat-col">${catsHTML}</div>
+      <div class="raft-panel rp-panel"><div class="rp-head">制作 CRAFT</div><div class="rp-list">${rpHTML}</div></div>
+      <div class="raft-panel dt-panel">${dtHTML}</div>
+      <div class="raft-panel inv-panel">
+        <div class="inv-head">INVENTORY</div>
+        <div class="inv-tabs">${tabsHTML}</div>
+        <div class="inv-grid">${invHTML}</div>
+        <div class="inv-hint">点击食物直接食用 · 按 Tab / B 关闭</div>
+        <div class="inv-foot"></div>
       </div>
-      <div class="modal-body">
-        <div class="mcols">
-          <div class="mcol">
-            <h3>背包（点击食物食用）</h3>
-            <div class="inv-grid">${invHTML}</div>
-            <div class="tips">工具：钩爪、建造锤已拥有${g.tools.rod ? '、鱼竿' : ''}${g.tools.spear ? '、木矛' : ''}。屏幕下方快捷栏或按 1-4 切换工具；按 <b>B</b> 打开/关闭本页。</div>
-          </div>
-          <div class="mcol">
-            <h3>制作</h3>
-            ${recHTML}
-          </div>
-        </div>
-      </div>`;
-    if (bodyEl || keepScroll) {
-      const nb = this.el.modalCard.querySelector('.modal-body');
-      if (nb) nb.scrollTop = scroll;
-    }
+      <button class="craft-close" data-act="close" title="关闭">${icon('close')}</button>`;
+
+    const nRP = this.el.modalCard.querySelector('.rp-list');
+    const nInv = this.el.modalCard.querySelector('.inv-grid');
+    if (nRP && rpScroll) nRP.scrollTop = rpScroll;
+    if (nInv && invScroll) nInv.scrollTop = invScroll;
   }
 
   // ---------------- 设施面板
@@ -500,7 +563,7 @@ export class UI {
       body = `
         <div class="struct-row"><span class="lbl">燃料</span><div class="pbar warm"><i id="sp-fuel"></i><span id="sp-fuel-t"></span></div></div>
         <div class="struct-row"><span class="lbl">净化进度</span><div class="pbar"><i id="sp-prog"></i><span id="sp-prog-t"></span></div></div>
-        <div class="struct-row"><span class="lbl">淡水储量</span><span id="sp-ready" style="font-weight:800;color:#205f7a;font-size:14px"></span></div>
+        <div class="struct-row"><span class="lbl">淡水储量</span><span id="sp-ready" style="font-weight:800;color:#bfe6f5;font-size:14px"></span></div>
         <div class="tips">净水器会自动抽取海水：每份木板/棕榈叶燃料可燃烧约 ${PURIFIER.fuelPerItem} 秒，净化 1 杯淡水需要 ${PURIFIER.cookTime} 秒，最多储存 ${PURIFIER.maxReady} 杯。储满后燃料暂停消耗，记得来收取。</div>
         <div class="act-row">
           <button class="btn small" data-act="addFuel">添加燃料（木板/棕榈叶）</button>
@@ -524,7 +587,7 @@ export class UI {
       const putHTML = cookables.length ? cookables.map((k) => {
         const def = ITEMS[COOK_MAP[k]];
         return `<button class="put-btn" data-act="put" data-id="${k}">${icon(ITEMS[k].icon)}${ITEMS[k].name} ×${g.count(k)} → ${def.name}</button>`;
-      }).join('') : `<span style="font-size:12px;color:#8a6c48">背包里没有可烤的食材（生鱼、土豆、甜菜、生鲨鱼肉）</span>`;
+      }).join('') : `<span style="font-size:12px;color:#d8c49a">背包里没有可烤的食材（生鱼、土豆、甜菜、生鲨鱼肉）</span>`;
       body = `
         <div class="struct-row"><span class="lbl">火力</span><div class="pbar warm"><i id="sp-fuel"></i><span id="sp-fuel-t"></span></div></div>
         <div class="sub-title">烤架上的食物（每份烤 ${GRILL.cookTime} 秒，烤好后再放 ${GRILL.burnTime} 秒会烤焦）</div>
@@ -536,13 +599,14 @@ export class UI {
     } else if (st.type === 'net') {
       title = '收集网'; ic = 'net';
       const keys = Object.keys(st.stored).filter((k) => st.stored[k] > 0);
-      const list = keys.length ? keys.map((k) => `<span class="chip" style="font-size:12px;padding:3px 9px 3px 5px">${icon(ITEMS[k].icon)}${ITEMS[k].name} ×${st.stored[k]}</span>`).join('') : `<span style="font-size:12.5px;color:#8a6c48">网里还是空的，漂过的物资会自动被拦下来。</span>`;
+      const list = keys.length ? keys.map((k) => `<span class="chip" style="font-size:12px;padding:3px 9px 3px 5px">${icon(ITEMS[k].icon)}${ITEMS[k].name} ×${st.stored[k]}</span>`).join('') : `<span style="font-size:12.5px;color:#d8c49a">网里还是空的，漂过的物资会自动被拦下来。</span>`;
       body = `
         <div class="sub-title">网里的收获</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">${list}</div>
         <div class="tips">把收集网建在木筏边缘，漂浮物经过时会被自动拦住，最多存放 10 件物资。</div>
         <div class="act-row"><button class="btn small green" data-act="netCollect" ${keys.length ? '' : 'disabled'}>全部收取</button></div>`;
     }
+    this.el.modalCard.className = 'modal-card wood-panel';
     this.el.modalCard.innerHTML = `
       <div class="modal-head">
         <span class="mh-ic">${icon(ic)}</span><h2>${title}</h2>
@@ -604,7 +668,8 @@ export class UI {
   // ---------------- 操作说明
   openHelp() {
     this.modalKind = 'help'; this.openStruct = null;
-    const row = (k, v) => `<div style="display:flex;gap:10px;padding:5px 0;border-bottom:1px dashed rgba(120,86,46,.28);font-size:13px"><b style="width:120px;flex:none;color:#4a3018">${k}</b><span style="color:#6b5134;line-height:1.5">${v}</span></div>`;
+    const row = (k, v) => `<div style="display:flex;gap:10px;padding:5px 0;border-bottom:1px dashed rgba(255,240,210,.22);font-size:13px"><b style="width:120px;flex:none;color:#f0ddb2">${k}</b><span style="color:#ead9b5;line-height:1.5">${v}</span></div>`;
+    this.el.modalCard.className = 'modal-card wood-panel';
     this.el.modalCard.innerHTML = `
       <div class="modal-head"><span class="mh-ic">${icon('help')}</span><h2>操作说明 & 生存指南</h2>
       <button class="x" data-act="close">${icon('close')}</button></div>
@@ -615,7 +680,7 @@ export class UI {
         ${row('互动', '电脑：E 键 / 手机：互动按钮。用于使用设施、修理地基、砍树、采石、采摘、开箱')}
         ${row('停靠 / 启航', '电脑：F 键 / 手机：点击画面中的「靠岸停靠」按钮')}
         ${row('切换工具', '电脑：数字键 1-4；手机：点击底部快捷栏')}
-        ${row('背包制作', '电脑：B 键或右上角背包按钮；手机：右上角背包按钮。点击食物即可食用')}
+        ${row('背包制作', '电脑：B / Tab 键或右上角背包按钮；手机：右上角背包按钮。左侧分类 → 选配方 → 材料足够点「制作 CRAFT」；点击背包里的食物即可食用')}
         <div class="tips" style="margin-top:12px;line-height:1.7">
           <b>开局流程：</b>用钩爪对准海面漂浮物抛钩 → 打捞木板、塑料、棕榈叶 → 用建造锤（快捷栏第 4 格）扩建地基、建净水器/烤架/收集网。<br>
           <b>生存：</b>饱食度和水分会持续下降，归零后掉血。净水器把海水净化成淡水；烤架把生鱼、土豆、甜菜、鲨鱼肉烤熟。<br>
@@ -675,7 +740,7 @@ export class UI {
     if (L.dock !== dp) {
       L.dock = dp;
       this.el.dockBtn.classList.toggle('hidden', !dp);
-      if (dp) this.el.dockBtn.innerHTML = `⛵ ${dp}${this.isTouch ? '' : ' <b>F</b>'}`;
+      if (dp) this.el.dockBtn.innerHTML = `${dp}${this.isTouch ? '' : ' <b>F</b>'}`;
     }
     // 快捷栏
     const sig = `${g.tool}|${g.tools.rod}|${g.tools.spear}`;
@@ -693,7 +758,11 @@ export class UI {
     const showBuild = g.state === 'playing' && g.tool === 'hammer' && !this.modalOpen && !g.buildMode;
     const showBuildActive = g.state === 'playing' && g.tool === 'hammer' && !this.modalOpen && !!g.buildMode;
     const showSheet = showBuild || showBuildActive;
-    if (L.showSheet !== showSheet) { L.showSheet = showSheet; this.el.buildSheet.classList.toggle('hidden', !showSheet); }
+    if (L.showSheet !== showSheet) {
+      L.showSheet = showSheet;
+      this.el.buildSheet.classList.toggle('hidden', !showSheet);
+      this.el.hud.classList.toggle('sheet-on', showSheet);
+    }
     if (showSheet) {
       if (L.buildHint !== g.aimHint) { L.buildHint = g.aimHint; this.el.buildHint.textContent = g.aimHint || '选择要建造的设施'; }
       for (const b of BUILDS) {

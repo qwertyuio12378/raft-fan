@@ -6,7 +6,7 @@ export const EYE = 1.62;
 export const DAY_LENGTH = 480;          // 一整天 8 分钟
 export const DRIFT_SPEED = 1.55;        // 海流速度 m/s
 export const GAME_NAME = '浮筏余生';
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 
 // 与水面着色器完全一致的四组波（顶点位移用；JS 侧用于漂浮物 / 钩爪落水判断）
 export function waveHeight(x, z, t) {
