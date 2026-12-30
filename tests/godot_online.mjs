@@ -1,0 +1,12 @@
+import { chromium } from 'playwright-core';
+const b = await chromium.launch({executablePath:'/usr/local/bin/chromium', headless:true, args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage','--hide-scrollbars']});
+const pg = await b.newPage({viewport:{width:1280,height:720}});
+const errs=[]; pg.on('pageerror',e=>errs.push(e.message)); pg.on('console',m=>{if(m.type()==='error')errs.push(m.text());});
+const r = await pg.goto('https://qwertyuio12378.github.io/raft-fan/godot/',{waitUntil:'load',timeout:60000});
+console.log('HTTP', r.status());
+await pg.waitForTimeout(12000);
+await pg.mouse.click(640, 352);
+await pg.waitForTimeout(6000);
+await pg.screenshot({path:'/home/user/Doubao/chats/38462458997989634/raft-fan/shots/g_online_play.png'});
+console.log('errors:', errs.length, errs.slice(0,3).join(' | '));
+await b.close();

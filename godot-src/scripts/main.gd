@@ -27,7 +27,7 @@ var hand_bob := 0.0
 var state := "menu"   # menu / playing / paused / dead
 var ppos := Vector3(0.0, DECK_Y + EYE_H, 0.6)
 var yaw := 0.0
-var pitch := -0.08
+var pitch := -0.3
 var inv := {}
 var tools := {"rod": false, "spear": false}
 var tool := "hook"
@@ -109,10 +109,10 @@ func _ready() -> void:
 # ============================================================ 环境 / 海洋 / 相机
 func _setup_environment() -> void:
 	sky_mat = ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.13, 0.4, 0.8)
-	sky_mat.sky_horizon_color = Color(0.42, 0.63, 0.88)
+	sky_mat.sky_top_color = Color(0.16, 0.38, 0.74)
+	sky_mat.sky_horizon_color = Color(0.56, 0.77, 0.91)
 	sky_mat.ground_bottom_color = Color(0.16, 0.34, 0.5)
-	sky_mat.ground_horizon_color = Color(0.42, 0.63, 0.88)
+	sky_mat.ground_horizon_color = Color(0.56, 0.77, 0.91)
 	sky_mat.sun_angle_max = 18.0
 	sky_mat.sun_curve = 0.12
 	sky_mat.sky_curve = 0.22
@@ -157,17 +157,20 @@ func _setup_ocean() -> void:
 	sh.code = """
 shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
-uniform vec3 u_deep : source_color = vec3(0.012, 0.11, 0.22);
-uniform vec3 u_shallow : source_color = vec3(0.03, 0.32, 0.45);
-uniform vec3 u_sky : source_color = vec3(0.6, 0.78, 0.95);
+uniform vec3 u_deep : source_color = vec3(0.02, 0.22, 0.43);
+uniform vec3 u_shallow : source_color = vec3(0.04, 0.46, 0.61);
+uniform vec3 u_sky : source_color = vec3(0.56, 0.77, 0.91);
+uniform vec3 u_foam : source_color = vec3(0.95, 0.99, 1.0);
 uniform vec3 u_sun_dir = vec3(0.3, 0.6, -0.4);
+uniform sampler2D u_nrm : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D u_foamtex : filter_linear_mipmap, repeat_enable;
 varying vec3 wpos;
 
 float wh(vec2 p) {
 	float h = 0.0;
-	h += sin(dot(p, normalize(vec2(1.0, 0.35))) * 0.18 + TIME * 1.1) * 0.34;
-	h += sin(dot(p, normalize(vec2(-0.4, 1.0))) * 0.31 + TIME * 1.5) * 0.17;
-	h += sin(dot(p, normalize(vec2(0.7, -0.7))) * 0.62 + TIME * 2.1) * 0.075;
+	h += sin(dot(p, normalize(vec2(1.0, 0.35))) * 0.18 + TIME * 1.1) * 0.14;
+	h += sin(dot(p, normalize(vec2(-0.4, 1.0))) * 0.31 + TIME * 1.5) * 0.07;
+	h += sin(dot(p, normalize(vec2(0.7, -0.7))) * 0.62 + TIME * 2.1) * 0.035;
 	return h;
 }
 
@@ -179,31 +182,45 @@ void vertex() {
 }
 
 void fragment() {
+	vec2 wp = wpos.xz;
 	vec3 wn = normalize(cross(dFdx(wpos), dFdy(wpos)));
 	if (wn.y < 0.0) { wn = -wn; }
+	vec3 n1 = texture(u_nrm, wp * 0.045 + TIME * vec2(0.012, 0.006)).xyz * 2.0 - 1.0;
+	vec3 n2 = texture(u_nrm, wp * 0.13 - TIME * vec2(0.015, 0.011)).xyz * 2.0 - 1.0;
+	vec3 n3 = texture(u_nrm, wp * 0.015 + TIME * vec2(0.004, -0.006)).xyz * 2.0 - 1.0;
+	float dist = distance(CAMERA_POSITION_WORLD, wpos);
+	float detail = clamp(1.0 - dist / 80.0, 0.0, 1.0);
+	wn = normalize(wn + vec3(n1.x * 0.38 + n2.x * 0.28 * detail + n3.x * 0.36, 0.0, n1.y * 0.38 + n2.y * 0.28 * detail + n3.y * 0.36));
 	vec3 vdir = normalize(CAMERA_POSITION_WORLD - wpos);
 	float fres = pow(1.0 - max(dot(wn, vdir), 0.0), 4.0);
-	float n1 = sin(wpos.x * 0.9 + TIME * 0.7) * sin(wpos.z * 0.7 - TIME * 0.5);
-	vec3 col = mix(u_deep, u_shallow, clamp(0.35 + n1 * 0.14 + (wpos.y + 0.2) * 0.4, 0.0, 1.0));
-	col = mix(col, u_sky, clamp(fres * 0.28 + 0.02, 0.0, 1.0));
-	float dfade = smoothstep(130.0, 260.0, distance(CAMERA_POSITION_WORLD.xz, wpos.xz));
-	col = mix(col, u_sky, dfade);
+	float depth_look = clamp(0.1 + (wpos.y + 0.08) * 1.0 + n1.x * 0.24, 0.0, 1.0);
+	vec3 col = mix(u_deep, u_shallow, depth_look);
+	col += vec3(0.02, 0.1, 0.09) * smoothstep(0.06, 0.2, wpos.y);
+	col = mix(col, u_sky, clamp(fres * 0.3 + 0.02, 0.0, 1.0));
 	vec3 hvec = normalize(u_sun_dir + vdir);
-	float spec = pow(max(dot(wn, hvec), 0.0), 520.0);
-	float crest = smoothstep(0.46, 0.70, wpos.y);
-	float fnoise = sin(wpos.x * 2.1 + wpos.z * 1.3 + TIME * 1.5) * 0.5 + 0.5;
-	float foam = crest * smoothstep(0.68, 0.96, fnoise);
-	col = mix(col, vec3(0.93, 0.98, 1.0), clamp(foam * 0.85, 0.0, 1.0));
+	float spec = pow(max(dot(wn, hvec), 0.0), 280.0);
+	float fm = texture(u_foamtex, wp * 0.075 + TIME * vec2(0.008, 0.005)).r;
+	float fm2 = texture(u_foamtex, wp * 0.21 - TIME * vec2(0.012, 0.008)).r;
+	float crest = smoothstep(0.08, 0.22, wpos.y);
+	float foam = smoothstep(0.5, 0.86, fm * 0.74 + fm2 * 0.36 + wpos.y * 0.6) * (0.35 + crest * 0.65);
+	foam *= smoothstep(0.02, 0.12, wpos.y + 0.08);
+	col = mix(col, u_foam, clamp(foam * 0.92, 0.0, 1.0));
+	float dfade = smoothstep(120.0, 250.0, distance(CAMERA_POSITION_WORLD.xz, wpos.xz));
+	col = mix(col, u_sky, dfade);
 	ALBEDO = col;
-	ROUGHNESS = mix(0.62, 0.92, foam);
+	ROUGHNESS = mix(0.6, 0.92, clamp(foam, 0.0, 1.0));
 	METALLIC = 0.0;
-	SPECULAR = 0.04;
-	EMISSION = vec3(1.0, 0.94, 0.82) * spec * 0.9;
+	SPECULAR = 0.05;
+	EMISSION = vec3(1.0, 0.95, 0.85) * spec * 1.1 + u_foam * foam * 0.14 * clamp(0.4 + u_sun_dir.y * 2.0, 0.0, 1.0) * (1.0 - dfade);
 	ALPHA = 1.0;
 }
 """
 	ocean_mat = ShaderMaterial.new()
 	ocean_mat.shader = sh
+	if ResourceLoader.exists("res://assets/tex/water_normal.png"):
+		ocean_mat.set_shader_parameter("u_nrm", load("res://assets/tex/water_normal.png"))
+	if ResourceLoader.exists("res://assets/tex/water_foam.png"):
+		ocean_mat.set_shader_parameter("u_foamtex", load("res://assets/tex/water_foam.png"))
 	mesh.material = ocean_mat
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
@@ -219,8 +236,9 @@ func _setup_camera() -> void:
 	camera.current = true
 	add_child(camera)
 	hand_root = Node3D.new()
-	hand_root.position = Vector3(0.44, -0.36, -0.62)
-	hand_root.rotation_degrees = Vector3(-62.0, 14.0, -14.0)
+	hand_root.position = Vector3(0.64, -0.56, -0.78)
+	hand_root.rotation_degrees = Vector3(-52.0, 20.0, 42.0)
+	hand_root.scale = Vector3(0.72, 0.72, 0.72)
 	camera.add_child(hand_root)
 	# 钩爪飞行体 + 绳索
 	flying_hook = Models.make_hand_tool("hook")
@@ -261,8 +279,8 @@ func _setup_shark() -> void:
 func _setup_hand() -> void:
 	if hand_model:
 		hand_model.queue_free()
-		hand_model = Models.make_hand_tool(tool)
-		hand_root.add_child(hand_model)
+	hand_model = Models.make_hand_tool(tool)
+	hand_root.add_child(hand_model)
 
 func _update_sun(dt: float) -> void:
 	var h := fposmod(tod / DAY_LEN * 24.0, 24.0)
@@ -271,8 +289,8 @@ func _update_sun(dt: float) -> void:
 	var sun_dir := Vector3(cos(a) * 0.62, elev, -0.55 - cos(a) * 0.18).normalized()
 	var day_f := smoothstep(-0.1, 0.22, elev)
 	var dusk := clampf(1.0 - absf(elev) / 0.42, 0.0, 1.0) * smoothstep(-0.32, -0.05, elev)
-	var top := Color(0.02, 0.04, 0.11).lerp(Color(0.13, 0.4, 0.8), day_f).lerp(Color(0.3, 0.28, 0.5), dusk * 0.55)
-	var hor := Color(0.05, 0.08, 0.15).lerp(Color(0.42, 0.63, 0.88), day_f).lerp(Color(0.98, 0.55, 0.3), dusk * 0.85)
+	var top := Color(0.02, 0.04, 0.11).lerp(Color(0.16, 0.38, 0.74), day_f).lerp(Color(0.3, 0.28, 0.5), dusk * 0.55)
+	var hor := Color(0.05, 0.08, 0.15).lerp(Color(0.56, 0.77, 0.91), day_f).lerp(Color(0.98, 0.55, 0.3), dusk * 0.85)
 	sky_mat.sky_top_color = top
 	sky_mat.sky_horizon_color = hor
 	sky_mat.ground_bottom_color = hor.darkened(0.55)
@@ -285,8 +303,8 @@ func _update_sun(dt: float) -> void:
 	sun.look_at_from_position(sun_dir * 60.0, Vector3.ZERO, Vector3.UP)
 	ocean_mat.set_shader_parameter("u_sky", hor)
 	ocean_mat.set_shader_parameter("u_sun_dir", sun_dir)
-	ocean_mat.set_shader_parameter("u_deep", Color(0.012, 0.11, 0.22) * lerpf(0.22, 1.0, day_f))
-	ocean_mat.set_shader_parameter("u_shallow", Color(0.03, 0.32, 0.45) * lerpf(0.22, 1.0, day_f))
+	ocean_mat.set_shader_parameter("u_deep", Color(0.03, 0.27, 0.48) * lerpf(0.22, 1.0, day_f))
+	ocean_mat.set_shader_parameter("u_shallow", Color(0.05, 0.54, 0.68) * lerpf(0.2, 1.0, day_f))
 
 # ============================================================ 木筏 / 地块
 func tkey(gx: int, gz: int) -> String:
@@ -461,9 +479,9 @@ func start_new_game() -> void:
 	tod = 8.5 / 24.0 * DAY_LEN
 	day = 1
 	elapsed = 0.0
-	ppos = Vector3(0.0, DECK_Y + EYE_H, 0.6)
+	ppos = Vector3(0.0, DECK_Y + EYE_H, 1.0)
 	yaw = 0.0
-	pitch = -0.08
+	pitch = -0.3
 	island_docked = false
 	island_z = ISLAND_FAR_Z
 	island_node.position = Vector3(0, 0, island_z)
@@ -659,7 +677,7 @@ func _update_visual_only(dt: float) -> void:
 		shake_v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), 0) * shake * 0.08
 	camera.global_transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0)), ppos + shake_v)
 	if hand_root:
-		hand_root.position = Vector3(0.44 + sin(hand_bob * 0.5) * 0.006, -0.36 + bob.y, -0.62)
+		hand_root.position = Vector3(0.64 + sin(hand_bob * 0.5) * 0.006, -0.56 + bob.y, -0.78)
 	# 鼠标捕获
 	if not is_touch:
 		if state == "playing" and not ui.any_overlay():
@@ -1088,7 +1106,7 @@ func _update_rod(dt: float) -> void:
 func _update_hand(dt: float) -> void:
 	if hand_root == null: return
 	var s := sin(swing * PI)
-	var rot_deg := Vector3(-62.0, 14.0, -14.0)
+	var rot_deg := Vector3(-52.0, 20.0, 42.0)
 	match tool:
 		"hook":
 			rot_deg.x -= s * 38.0
@@ -1607,7 +1625,9 @@ func _run_smoke() -> void:
 	await get_tree().process_frame
 	start_new_game()
 	for i in 6: await get_tree().process_frame
-	set_tool("hammer")
+	if hand_model:
+		var gp: Vector3 = hand_model.get_global_transform().origin
+		set_tool("hammer")
 	for i in 4: await get_tree().process_frame
 	open_craft()
 	for i in 4: await get_tree().process_frame
@@ -1615,5 +1635,3 @@ func _run_smoke() -> void:
 	for i in 4: await get_tree().process_frame
 	print("SMOKE DONE")
 	get_tree().quit(0)
-
-

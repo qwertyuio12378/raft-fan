@@ -1,0 +1,12 @@
+import { chromium } from 'playwright-core';
+const b = await chromium.launch({executablePath:'/usr/local/bin/chromium', headless:true, args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage','--hide-scrollbars']});
+const pg = await b.newPage({viewport:{width:1280,height:720}});
+await pg.goto('https://qwertyuio12378.github.io/raft-fan/godot/',{waitUntil:'load',timeout:60000});
+await pg.waitForTimeout(12000);
+await pg.mouse.click(640, 352);
+await pg.waitForTimeout(2000);
+await pg.screenshot({path:'shots/on_a.png'});
+await pg.waitForTimeout(5000);
+await pg.screenshot({path:'shots/on_b.png'});
+console.log('ok');
+await b.close();

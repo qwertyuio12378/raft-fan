@@ -4,9 +4,17 @@
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - Godot 4 重制版在线试玩（Web）：https://qwertyuio12378.github.io/raft-fan/godot/
-- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.0.1.apk
+- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.1.0.apk
 - 旧版 three.js 网页版：https://qwertyuio12378.github.io/raft-fan/ ｜ 旧版 APK：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.5.1.apk
-- 版本：**v2.0.1（Godot 4.3 开源引擎重制）**，versionCode 10，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+- 版本：**v2.1.0（Godot 4.3 开源引擎重制 · 写实贴图版）**，versionCode 11，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+
+## v2.1.0 写实贴图画质大改（对齐旧版写实 Raft 观感）
+
+- 全场景模型从纯色低模改为**贴图化 PBR 模型**：从原 v1.5.1 程序化贴图库导出 26 张贴图/法线图（木纹、甲板、木箱、树皮、叶片、沙地、岩石、金属、木桶、渔网等），木筏甲板换木纹贴图 + 四角绑绳绳圈 + 底梁 + 深色底板，板缝不再透水；净水器、烤架、收集网、漂浮物、鲨鱼、手持工具、小岛全部换贴图材质。
+- 小岛重做：贴图树皮棕榈树干 + 9 片主叶/辅叶 Alpha 裁剪双面叶片卡片 + 椰果 + 贴图沙地与岩石，整体观感接近旧版。
+- 海面着色器重写：三层滚动法线贴图扰动 + 白沫遮罩条纹 + 青蓝调色板（深水 #0a4d86 / 浅水 #1bc2d2 / 天际 #8ec5e8）+ 菲涅尔天空反射与太阳细碎高光；浪高收敛到甲板以下，不再从板缝里冒水。
+- 默认出生视角压低俯仰看向海面与地平线，手持钩爪/鱼竿/木矛/建造锤回到右下角视野内；沙地、金属、玻璃罐配色调暗去曝光。
+- 触屏/键鼠玩法与 v2.0.1 一致（emulate_mouse_from_touch 修复保留），`--selftest` 通过。
 
 ## v2.0.1 修复触屏完全点不动
 
