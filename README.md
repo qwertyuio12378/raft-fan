@@ -4,9 +4,16 @@
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - Godot 4 重制版在线试玩（Web）：https://qwertyuio12378.github.io/raft-fan/godot/
-- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.2.0.apk
+- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.2.1.apk
 - 旧版 three.js 网页版：https://qwertyuio12378.github.io/raft-fan/ ｜ 旧版 APK：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.5.1.apk
-- 版本：**v2.2.0（Godot 4.3 开源引擎重制 · Raft 式固定岛屿航行版）**，versionCode 12，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+- 版本：**v2.2.1（Godot 4.3 开源引擎重制 · Raft 式固定岛屿航行版）**，versionCode 13，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+
+## v2.2.1 建造列表修复 + 自动靠岛 + 物资不随船舵旋转
+
+- 修复建造列表点不动：之前每帧重建建造菜单按钮，点击还没抬起按钮就被销毁；现在只在材料/选中项变化时刷新。选中设施后「放置 / 取消」底条也能正常显示，桌面端在建造列表打开时释放鼠标指针可直接点选，进入放置后左键放置、右键或 Esc 取消。
+- 去掉「靠岸 / 启航」按钮与 F 键：木筏直接开到小岛旁边，岛就自动变得可以走上去（无需任何确认），走上岛自动抛锚防止木筏飘走；回船起锚扬帆即可继续航行，驶远后自动解除登岛状态。
+- 修复转舵时所有漂浮物资跟着木筏一起旋转的问题：物资固定在世界坐标中，木筏转向时其本地坐标按反向旋转补偿（转向 0.5 弧度世界位置漂移为 0）。
+- 存档升到 v4，`--selftest` 通过（新增：从木筏边缘连续步行上岛无缝隙、驶离自动解除）。
 
 ## v2.2.0 Raft 式航行：固定岛屿 + 洋流 / 船帆 / 船舵 / 船锚
 

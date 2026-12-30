@@ -50,6 +50,7 @@ var tod := 8.5 / 24.0 * DAY_LEN
 var day := 1
 var elapsed := 0.0
 var time := 0.0
+var _debris_yaw := 0.0
 var joy_vec := Vector2.ZERO
 var is_touch := false
 var dock_prompt := ""
@@ -89,6 +90,7 @@ var ghost: Node3D = null
 var build_candidate = {}  # {valid, gx, gz, tile, pos}
 var build_sheet_open := true
 var _last_ui_sheet := -1
+var _last_ui_sig := ""
 
 var hook_fly = null
 var flying_hook: Node3D
@@ -131,6 +133,8 @@ func _ready() -> void:
 		call_deferred("_run_selftest")
 	if "--smoke" in OS.get_cmdline_user_args():
 		call_deferred("_run_smoke")
+	if "--buildtest" in OS.get_cmdline_user_args():
+		call_deferred("_run_buildtest")
 
 # ============================================================ 环境 / 海洋 / 相机
 func _setup_environment() -> void:
@@ -361,7 +365,6 @@ func _world_to_local(w: Vector2) -> Vector2:
 
 func _update_world_nodes() -> void:
 	for i in islands.size():
-		if island_docked and i == docked_idx: continue
 		var l := _world_to_local(islands[i].world)
 		islands[i].node.position = Vector3(l.x, 0.0, l.y)
 		islands[i].node.visible = (islands[i].world - raft_pos).length() < 215.0
@@ -560,6 +563,7 @@ func spawn_debris(type: String, x: float, z: float) -> Dictionary:
 	return d
 
 func populate_debris() -> void:
+	_debris_yaw = raft_yaw
 	for d in debris:
 		d.node.queue_free()
 	debris.clear()
@@ -703,56 +707,20 @@ func _nearest_dock_island() -> int:
 	var best := -1
 	var best_d := 1e9
 	for i in islands.size():
-		if i == docked_idx: continue
 		var d: float = (islands[i].world - raft_pos).length()
-		var reach: float = ISLAND_R * float(islands[i].scale) + 6.5
+		var reach: float = ISLAND_R * float(islands[i].scale) + 2.4
 		if d < reach and d < best_d:
 			best_d = d
 			best = i
 	return best
 
-func _dock_island(i: int) -> void:
-	if i < 0 or i >= islands.size(): return
-	docked_idx = i
-	island_docked = true
-	island_node = islands[i].node
-	# 让岛出现在木筏正前方 ISLAND_DOCK_Z 处（世界位置不变，只是木筏停到它旁边）
-	var c := cos(raft_yaw); var s := sin(raft_yaw)
-	var l := Vector2(0.0, ISLAND_DOCK_Z)
-	raft_pos = islands[i].world - Vector2(l.x * c + l.y * s, -l.x * s + l.y * c)
-	raft_vel = Vector2.ZERO
-	steer_mode = false
-	anchor_down = true
-	sail_open = false
-	_refresh_nav_visual()
-	island_node.position = Vector3(0.0, 0.0, ISLAND_DOCK_Z)
-	ui.toast("靠岸：%s（按 F 启航，可下船采摘）" % islands[i].name)
-
-func _undock() -> void:
-	if docked_idx < 0: return
-	island_docked = false
-	var i := docked_idx
-	if island_node:
-		islands[i].world = _local_to_world(Vector2(island_node.position.x, island_node.position.z))
-	docked_idx = -1
-	anchor_down = false
-	steer_mode = false
-	_refresh_nav_visual()
-	ui.toast("起锚启航")
-
-func on_dock_pressed() -> void:
-	if state != "playing": return
-	if island_docked:
-		_undock()
-		return
-	if not _on_raft(ppos.x, ppos.z):
-		ui.toast("先回到木筏上再靠岸")
-		return
+# 自动贴靠：木筏行驶到小岛旁边时，岛就直接可以走上去（不需要任何按钮）
+func _update_island_proximity() -> void:
 	var i := _nearest_dock_island()
-	if i >= 0:
-		_dock_island(i)
-	else:
-		ui.toast("附近没有可停靠的小岛，升起船帆朝小岛航行")
+	if i != docked_idx:
+		docked_idx = i
+		island_docked = i >= 0
+		island_node = islands[i].node if i >= 0 else null
 
 # ============================================================ 输入
 func _unhandled_input(event: InputEvent) -> void:
@@ -772,13 +740,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		pitch = clampf(pitch, -1.35, 1.35)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not is_touch:
 		on_use_pressed()
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and build_mode != null:
+		cancel_build()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_E: on_interact_pressed()
-			KEY_F: on_dock_pressed()
 			KEY_B, KEY_TAB: open_craft()
 			KEY_ESCAPE:
 				if steer_mode: steer_mode = false
+				elif build_mode != null: cancel_build()
 				else: toggle_pause()
 			KEY_1, KEY_2, KEY_3, KEY_4:
 				var idx: int = event.keycode - KEY_1
@@ -830,7 +800,8 @@ func _update_visual_only(dt: float) -> void:
 		hand_root.position = Vector3(0.64 + sin(hand_bob * 0.5) * 0.006, -0.56 + bob.y, -0.78)
 	# 鼠标捕获
 	if not is_touch:
-		if state == "playing" and not ui.any_overlay():
+		var want_cursor: bool = (tool == "hammer" and build_mode == null and build_sheet_open)
+		if state == "playing" and not ui.any_overlay() and not want_cursor:
 			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 				Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 		else:
@@ -858,7 +829,14 @@ func _update_playing(dt: float) -> void:
 	if joy_vec.length() > 0.08:
 		mv += joy_vec
 	if mv.length() > 1.0: mv = mv.normalized()
+	_update_island_proximity()
 	_update_sailing(dt, mv)
+	# 走上小岛后自动抛锚，木筏不会飘走
+	if island_docked and not _on_raft(ppos.x, ppos.z):
+		if not anchor_down:
+			anchor_down = true
+			steer_mode = false
+			_refresh_nav_visual()
 	if not steer_mode and mv.length() > 0.01:
 		var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
 		var right := Vector3(cos(yaw), 0.0, -sin(yaw))
@@ -897,9 +875,6 @@ func _update_playing(dt: float) -> void:
 		save_game()
 
 func _update_sailing(dt: float, steer: Vector2) -> void:
-	if island_docked:
-		raft_vel = Vector2.ZERO
-		return
 	var heading := Vector2(-sin(raft_yaw), -cos(raft_yaw))
 	if steer_mode and absf(steer.x) > 0.12:
 		raft_yaw -= steer.x * TURN_RATE * dt
@@ -935,7 +910,7 @@ func _walkable(x: float, z: float) -> bool:
 	if island_docked and island_node:
 		var dx2: float = x - island_node.position.x
 		var dz2: float = z - island_node.position.z
-		var rr: float = _docked_r() - 0.4
+		var rr: float = _docked_r() + 0.6
 		if dx2 * dx2 + dz2 * dz2 < rr * rr:
 			return true
 	return false
@@ -947,7 +922,7 @@ func _ground_height(x: float, z: float) -> float:
 		return DECK_Y
 	if island_docked and island_node:
 		var d: float = Vector2(x - island_node.position.x, z - island_node.position.z).length()
-		var rr: float = _docked_r()
+		var rr: float = _docked_r() + 0.6
 		if d < rr:
 			return 0.28 + clampf((rr - d) * 0.13, 0.0, 0.6)
 	return DECK_Y + 12.0  # 悬空时保持原高度
@@ -1335,12 +1310,20 @@ func _update_hand_only(dt: float) -> void:
 	_update_hand(dt)
 
 func _update_debris(dt: float) -> void:
+	# 物资固定在世界坐标里：木筏转向时，本地坐标要反向旋转，不能跟着船一起转
+	var dyaw: float = raft_yaw - _debris_yaw
+	_debris_yaw = raft_yaw
+	var cd := cos(dyaw); var sd := sin(dyaw)
 	var c := cos(raft_yaw); var s := sin(raft_yaw)
 	var flow := WIND_DIR * 0.26
 	var relw := flow - raft_vel
 	var rel := Vector2(relw.x * c - relw.y * s, relw.x * s + relw.y * c)
 	for i in range(debris.size() - 1, -1, -1):
 		var d = debris[i]
+		if absf(dyaw) > 0.000001:
+			var rx: float = d.x * cd - d.z * sd
+			var rz: float = d.x * sd + d.z * cd
+			d.x = rx; d.z = rz
 		d.x += rel.x * dt
 		d.z += rel.y * dt
 		if d.z > 26.0 or absf(d.x) > 34.0 or d.z < -70.0:
@@ -1479,6 +1462,8 @@ func _clear_ghost() -> void:
 
 func on_build_select(id: String) -> void:
 	build_mode = {"id": id}
+	_last_ui_sig = ""
+	if ui: ui.sel_build = id
 	_clear_ghost()
 	ghost = _make_ghost(id)
 	ghost.visible = false
@@ -1591,7 +1576,7 @@ func _sync_ui() -> void:
 	if state == "playing" and not ui.any_overlay():
 		var pr := ""
 		if build_mode != null:
-			pr = "准星对准木筏：点击「放置」建造，或点「取消」"
+			pr = "对准木筏空位：左键 / 「放置」建造 · 右键 / Esc 取消"
 		elif tool == "hammer":
 			if build_sheet_open:
 				pr = ""
@@ -1617,14 +1602,6 @@ func _sync_ui() -> void:
 				var nm: String = {"purifier": "使用净水器", "grill": "使用烤架", "net": "收集网"}[target_struct.structure.type]
 				pr = "E  " + nm
 		ui.set_prompt(pr)
-		# 靠岸提示
-		dock_prompt = ""
-		if island_docked:
-			dock_prompt = "启航"
-		elif _on_raft(ppos.x, ppos.z) and _nearest_dock_island() >= 0:
-			dock_prompt = "靠岸"
-		if dock_prompt != "" and not is_touch:
-			ui.set_prompt(("F  " + dock_prompt) if ui.prompt_lbl.text == "" else ui.prompt_lbl.text + "    F  " + dock_prompt)
 		# 航海信息条
 		var dirs := ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]
 		var cy := cos(raft_yaw); var sy := sin(raft_yaw)
@@ -1634,28 +1611,29 @@ func _sync_ui() -> void:
 		var bi := -1
 		var bd := 1e9
 		for i in islands.size():
-			if island_docked and i == docked_idx: continue
 			var dd: float = (islands[i].world - raft_pos).length()
 			if dd < bd: bd = dd; bi = i
 		if bi >= 0:
 			var ip := _world_to_local(islands[bi].world)
 			var ib: int = posmod(int(round(atan2(ip.x, -ip.y) / (PI / 4.0))), 8)
 			nav_txt += "  ·  %s %dm %s" % [islands[bi].name, int(bd), dirs[ib]]
-		if island_docked: nav_txt += "  ·  已靠岸"
+		if island_docked and not _on_raft(ppos.x, ppos.z): nav_txt += "  ·  在岛上"
+		elif island_docked: nav_txt += "  ·  岛边（可走上岛）"
 		elif anchor_down: nav_txt += "  ·  已抛锚"
 		ui.set_nav(nav_txt)
 		# 建造菜单/放置条
 		var show_sheet: bool = tool == "hammer" and build_mode == null and build_sheet_open
 		var placing: bool = build_mode != null
 		var flag: int = (1 if show_sheet else 0) + (2 if placing else 0)
-		if flag != _last_ui_sheet:
+		var sig: String = str(inv) + "|" + ui.sel_build + "|" + str(tiles.size())
+		if flag != _last_ui_sheet or sig != _last_ui_sig:
 			_last_ui_sheet = flag
+			_last_ui_sig = sig
 			ui.set_build_ui(show_sheet, placing)
-		elif show_sheet or placing:
-			ui.refresh_build_sheet()
 	else:
 		if _last_ui_sheet != 0:
 			_last_ui_sheet = 0
+			_last_ui_sig = ""
 			ui.set_build_ui(false, false)
 		if ui.has_method("set_nav"):
 			ui.set_nav("")
@@ -1683,13 +1661,10 @@ func save_game() -> void:
 					d.data = {"fuel": st.fuel, "slots": sl}
 				"net": d.data = {"stored": st.stored, "timer": st.timer}
 		tarr.append(d)
-	var il := [0.0, ISLAND_DOCK_Z]
-	if island_node:
-		il = [island_node.position.x, island_node.position.z]
 	var data := {
-		"v": 3, "inv": inv, "tools": tools, "tool": tool, "stats": stats,
+		"v": 4, "inv": inv, "tools": tools, "tool": tool, "stats": stats,
 		"tod": tod, "day": day, "pos": [ppos.x, ppos.z], "yaw": yaw, "pitch": pitch,
-		"tiles": tarr, "island_docked": island_docked, "docked_idx": docked_idx, "island_local": il,
+		"tiles": tarr,
 		"raft_pos": [raft_pos.x, raft_pos.y], "raft_yaw": raft_yaw,
 		"sail_open": sail_open, "anchor_down": anchor_down,
 		"attack_t": shark_attack_t,
@@ -1708,7 +1683,7 @@ func load_game() -> bool:
 	var parsed = JSON.parse_string(txt)
 	if typeof(parsed) != TYPE_DICTIONARY: return false
 	var d: Dictionary = parsed
-	if int(d.get("v", 0)) != 3: return false
+	if int(d.get("v", 0)) != 4: return false
 	init_raft()
 	# 清理旧结构已由 init_raft 完成；重建地块与设施
 	for td in d.get("tiles", []):
@@ -1735,17 +1710,12 @@ func load_game() -> bool:
 	sail_open = bool(d.get("sail_open", false))
 	anchor_down = bool(d.get("anchor_down", false))
 	steer_mode = false
-	island_docked = bool(d.get("island_docked", false))
-	docked_idx = int(d.get("docked_idx", -1))
-	if island_docked and docked_idx >= 0 and docked_idx < islands.size():
-		island_node = islands[docked_idx].node
-		var il: Array = d.get("island_local", [0.0, ISLAND_DOCK_Z])
-		island_node.position = Vector3(float(il[0]), 0.0, float(il[1]))
-	else:
-		island_docked = false
-		docked_idx = -1
-		island_node = null
+	island_docked = false
+	docked_idx = -1
+	island_node = null
 	_update_world_nodes()
+	_update_island_proximity()
+	_debris_yaw = raft_yaw
 	_refresh_nav_visual()
 	shark_state = "none"
 	shark_node.visible = false
@@ -1876,13 +1846,25 @@ func _run_selftest() -> void:
 	for i in 20: _update_sailing(0.05, Vector2(1, 0))
 	if absf(raft_yaw - yaw0) < 0.1: fails.append("steer yaw")
 	steer_mode = false
-	# 靠岸第 1 座小岛
-	raft_pos = islands[0].world + Vector2(0.0, 8.0)
+	# 行驶到小岛旁边即可直接走上岛（无按钮）
+	anchor_down = false; sail_open = false
+	raft_pos = islands[0].world + Vector2(0.0, ISLAND_R * float(islands[0].scale) + 2.0)
 	raft_yaw = 0.0
 	_update_world_nodes()
-	_dock_island(_nearest_dock_island())
+	_update_island_proximity()
 	if not island_docked or docked_idx != 0: fails.append("dock")
-	if not _walkable(0.0, ISLAND_DOCK_Z + 1.5): fails.append("island walkable")
+	var ilp: Vector2 = _world_to_local(islands[0].world)
+	if not _walkable(ilp.x, ilp.y + 1.0): fails.append("island walkable")
+	# 从木筏边缘一步步走向小岛，验证没有缝隙挡住
+	var from_z: float = 1.0
+	var steps := 0
+	var zcur: float = from_z
+	while steps < 400 and zcur > ilp.y + 1.0:
+		var nz: float = zcur - 0.05
+		if _walkable(0.0, nz): zcur = nz
+		else: break
+		steps += 1
+	if zcur > ilp.y + 1.0: fails.append("walk gap at z=%.2f" % zcur)
 	var before_i: int = inv.get("mango", 0) + inv.get("coconut", 0) + inv.get("potato", 0) + inv.get("beet", 0)
 	ppos = Vector3(island_node.position.x, DECK_Y + EYE_H, island_node.position.z + 1.5)
 	island_pick_cd = 0.0
@@ -1890,8 +1872,10 @@ func _run_selftest() -> void:
 	ppos = Vector3(0.0, DECK_Y + EYE_H, 1.0)
 	var after_i: int = inv.get("mango", 0) + inv.get("coconut", 0) + inv.get("potato", 0) + inv.get("beet", 0)
 	if after_i <= before_i: fails.append("island pick")
-	_undock()
-	if island_docked or docked_idx >= 0: fails.append("undock")
+	# 驶离后自动解除登岛状态
+	raft_pos += Vector2(0.0, 80.0)
+	_update_island_proximity()
+	if island_docked or docked_idx >= 0: fails.append("leave island")
 	print("SELFTEST ", "PASS" if fails.is_empty() else "FAIL " + str(fails))
 	await get_tree().process_frame
 	get_tree().quit(0 if fails.is_empty() else 1)
@@ -1915,6 +1899,44 @@ func remove_debris_all() -> void:
 		d.node.queue_free()
 	debris.clear()
 
+
+func _run_buildtest() -> void:
+	await get_tree().process_frame
+	start_new_game()
+	for i in 4: await get_tree().process_frame
+	inv = {"plank": 99, "rope": 99, "plastic": 99, "stone": 99, "scrap": 99}
+	set_tool("hammer")
+	ppos = Vector3(0.0, DECK_Y + EYE_H, 1.0)
+	for b in G.BUILDS:
+		# 瞄准空地块 (1,1) 即世界 (1,1)：从 (0,1) 斜向 45°
+		yaw = -PI / 4.0
+		pitch = -0.95
+		on_build_select(b.id)
+		_update_build(0.0)
+		var ok: bool = build_candidate.get("valid", false)
+		print("BT id=", b.id, " valid=", ok, " cand=", build_candidate)
+		if ok:
+			on_place()
+		cancel_build()
+		print("BT after tiles=", tiles.size(), " tile11=", tiles[tkey(1,1)].structure != null)
+		# 清理以免下次阻挡
+		if tiles[tkey(1,1)].structure != null:
+			var tt = tiles[tkey(1,1)]
+			tt.structure.node.queue_free(); tt.structure = null
+	# 验证按钮回调路径（模拟 UI 点击）
+	on_build_select("purifier")
+	print("BT ui select mode=", build_mode != null, " cand_valid=", build_candidate.get("valid", false))
+	cancel_build()
+	# 验证转向时物资世界坐标不动
+	raft_pos = Vector2(10.0, 20.0); raft_yaw = 0.0; _debris_yaw = 0.0
+	remove_debris_all()
+	var dd = spawn_debris("plank", 4.0, -7.0)
+	var w0: Vector2 = _local_to_world(Vector2(dd.x, dd.z))
+	raft_yaw = 0.5
+	_update_debris(0.0)
+	var w1: Vector2 = _local_to_world(Vector2(dd.x, dd.z))
+	print("BT debris world drift=", (w1 - w0).length())
+	get_tree().quit(0)
 
 func _run_smoke() -> void:
 	await get_tree().process_frame

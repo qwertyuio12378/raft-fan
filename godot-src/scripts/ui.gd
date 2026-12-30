@@ -295,15 +295,9 @@ func _build_hud() -> void:
 		btn_interact.offset_left = -222; btn_interact.offset_top = -116; btn_interact.offset_right = -140; btn_interact.offset_bottom = -34
 		btn_interact.name = "btnInteract"
 		touch_ui.add_child(btn_interact)
-		btn_dock = _button("靠岸", func(): game.on_dock_pressed(), 16, Vector2(78, 46))
-		btn_dock.anchor_left = 0; btn_dock.anchor_top = 0.5; btn_dock.anchor_right = 0; btn_dock.anchor_bottom = 0.5
-		btn_dock.offset_left = 14; btn_dock.offset_top = -50; btn_dock.offset_right = 92; btn_dock.offset_bottom = -4
-		btn_dock.visible = false
-		btn_dock.name = "btnDock"
-		touch_ui.add_child(btn_dock)
 	else:
 		# 桌面端：底部小字快捷键提示
-		var tip := _label("WASD 移动 · 左键 使用\nE 互动 · F 靠岸 · B 背包\n1-4 切工具 · Esc 暂停", 12, Color(1, 0.95, 0.85, 0.78), 4)
+		var tip := _label("WASD 移动 · 左键 使用\nE 互动 · B 背包 · Esc 暂停\n1-4 切工具 · 靠岸抛锚", 12, Color(1, 0.95, 0.85, 0.78), 4)
 		tip.anchor_left = 0; tip.anchor_top = 0; tip.anchor_right = 0; tip.anchor_bottom = 0
 		tip.offset_left = 12; tip.offset_top = 10; tip.offset_right = 240; tip.offset_bottom = 70
 		tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -408,10 +402,6 @@ func _process(dt: float) -> void:
 		toast_t -= dt
 		if toast_t <= 0.0:
 			toast_lbl.visible = false
-	if btn_dock:
-		btn_dock.visible = game != null and game.dock_prompt != "" and game.state == "playing"
-		if btn_dock.visible:
-			btn_dock.text = game.dock_prompt
 
 # ------------------------------------------------------------ 通用模态框
 func _modal(dim_alpha := 0.5) -> Array:
@@ -628,6 +618,8 @@ func _build_build_sheet() -> void:
 
 	# 放置模式底条（快捷栏上方）
 	var holder := Control.new()
+	_full_rect(holder)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	build_root.add_child(holder)
 	placing_bar = _panel(Color("#8a5a33"), C_WOOD_DARK, 3, 5, 6)
 	placing_bar.anchor_left = 0.5; placing_bar.anchor_right = 0.5; placing_bar.anchor_top = 1; placing_bar.anchor_bottom = 1
@@ -749,7 +741,7 @@ func _build_help() -> void:
 	p.add_child(v)
 	var t := _label("操作帮助", 24, C_CREAM)
 	v.add_child(t)
-	var txt := "· WASD / 左下摇杆 移动，鼠标 / 右侧拖动 转动视角\n· 左键 / 「使用」键 使用当前工具（抛钩、钓鱼、刺鲨、放置建筑）\n· E / 「互动」键 与净水器、烤架、收集网互动（添燃料、取水、放食物、收物资）\n· B / Tab / 「背包」 打开制作与背包；点击食物可直接食用\n· 1-4 / 点快捷栏 切换已拥有的工具\n· 航行：E 升降船帆、E 掌舵后 A/D（或摇杆左右）转向、E 抛锚/起锚；小岛在世界里固定不动，顺洋流或张帆驶向它，靠近后按 F / 「靠岸」停靠，再按 F 启航\n· 净水器与烤架都要烧木板/棕榈叶当燃料；收集网会自动收集漂过的物资\n· 鲨鱼会啃木筏，拿木矛在它靠近时刺它；木筏地基被啃 3 次会散架"
+	var txt := "· WASD / 左下摇杆 移动，鼠标 / 右侧拖动 转动视角\n· 左键 / 「使用」键 使用当前工具（抛钩、钓鱼、刺鲨、放置建筑）\n· E / 「互动」键 与净水器、烤架、收集网互动（添燃料、取水、放食物、收物资）\n· B / Tab / 「背包」 打开制作与背包；点击食物可直接食用\n· 1-4 / 点快捷栏 切换已拥有的工具\n· 航行：E 升降船帆、E 掌舵后 A/D（或摇杆左右）转向、E 抛锚/起锚；小岛在世界里固定不动，顺洋流或张帆驶向它；驶到岛旁边就能直接走上岛（走上岛自动抛锚），回船起锚扬帆继续航行\n· 净水器与烤架都要烧木板/棕榈叶当燃料；收集网会自动收集漂过的物资\n· 鲨鱼会啃木筏，拿木矛在它靠近时刺它；木筏地基被啃 3 次会散架"
 	var body := _label(txt, 15, Color(0.96, 0.9, 0.78))
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.custom_minimum_size = Vector2(520, 0)
