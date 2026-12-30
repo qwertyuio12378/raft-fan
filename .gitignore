@@ -6,3 +6,5 @@ android/keystore.jks
 shots/
 *.log
 *.idsig
+godot-src/.godot/
+*.idsig

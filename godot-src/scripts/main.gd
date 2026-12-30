@@ -1,0 +1,1619 @@
+# 浮筏余生 · Godot 4 开源引擎重制版 —— 主逻辑（世界/海洋/玩家/木筏/设施/鲨鱼/小岛/存档）
+extends Node3D
+
+const G = preload("res://scripts/data.gd")
+const Models = preload("res://scripts/models.gd")
+const GameUI = preload("res://scripts/ui.gd")
+
+const TILE := 2.0
+const DECK_Y := 0.34
+const DAY_LEN := 480.0
+const EYE_H := 1.62
+const SAVE_PATH := "user://raft_godot_save.json"
+const ISLAND_DOCK_Z := -7.3
+const ISLAND_FAR_Z := -34.0
+const ISLAND_R := 4.6
+
+var ui
+var env: Environment
+var sky_mat: ProceduralSkyMaterial
+var sun: DirectionalLight3D
+var ocean_mat: ShaderMaterial
+var camera: Camera3D
+var hand_root: Node3D
+var hand_model: Node3D
+var hand_bob := 0.0
+
+var state := "menu"   # menu / playing / paused / dead
+var ppos := Vector3(0.0, DECK_Y + EYE_H, 0.6)
+var yaw := 0.0
+var pitch := -0.08
+var inv := {}
+var tools := {"rod": false, "spear": false}
+var tool := "hook"
+var stats := {"water": 100.0, "food": 100.0, "health": 100.0}
+var tod := 8.5 / 24.0 * DAY_LEN
+var day := 1
+var elapsed := 0.0
+var time := 0.0
+var joy_vec := Vector2.ZERO
+var is_touch := false
+var dock_prompt := ""
+var interacted_hint := ""
+
+var tiles := {}        # "gx,gz" -> {gx, gz, x, z, node, mt, structure, bites}
+var debris := []       # {node, type, x, z, phase}
+
+var shark_node: Node3D
+var shark_state := "none"
+var shark_t := 0.0
+var shark_attack_t := 26.0
+var shark_pos := Vector3(14, -0.4, 0)
+var shark_ang := 0.0
+var shark_from := Vector3.ZERO
+var shark_to := Vector3.ZERO
+var shark_target = null
+
+var island_node: Node3D
+var island_z := ISLAND_FAR_Z
+var island_docked := false
+var island_pick_cd := 0.0
+
+var build_mode = null   # {id}
+var ghost: Node3D = null
+var build_candidate = {}  # {valid, gx, gz, tile, pos}
+var build_sheet_open := true
+var _last_ui_sheet := -1
+
+var hook_fly = null
+var flying_hook: Node3D
+var hook_rope: MeshInstance3D
+var rod_state := "idle"
+var rod_t := 0.0
+var rod_bite := false
+var rod_line: MeshInstance3D
+var spear_cd := 0.0
+var spear_anim := 0.0
+var use_cd := 0.0
+var swing := 0.0
+var shake := 0.0
+var save_t := 0.0
+var rng := RandomNumberGenerator.new()
+var target_debris = null
+var target_struct = null
+var ghost_mat_g: StandardMaterial3D
+var ghost_mat_r: StandardMaterial3D
+
+func _ready() -> void:
+	rng.randomize()
+	is_touch = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+	_setup_environment()
+	_setup_ocean()
+	_setup_camera()
+	_setup_island()
+	_setup_shark()
+	_setup_hand()
+	init_raft()
+	populate_debris()
+	ui = GameUI.new()
+	ui.game = self
+	add_child(ui)
+	_update_sun(0.0)
+	ui.show_menu(FileAccess.file_exists(SAVE_PATH))
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	if "--selftest" in OS.get_cmdline_user_args():
+		call_deferred("_run_selftest")
+	if "--smoke" in OS.get_cmdline_user_args():
+		call_deferred("_run_smoke")
+
+# ============================================================ 环境 / 海洋 / 相机
+func _setup_environment() -> void:
+	sky_mat = ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.13, 0.4, 0.8)
+	sky_mat.sky_horizon_color = Color(0.42, 0.63, 0.88)
+	sky_mat.ground_bottom_color = Color(0.16, 0.34, 0.5)
+	sky_mat.ground_horizon_color = Color(0.42, 0.63, 0.88)
+	sky_mat.sun_angle_max = 18.0
+	sky_mat.sun_curve = 0.12
+	sky_mat.sky_curve = 0.22
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	env = Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_color = Color(0.78, 0.84, 0.95)
+	env.ambient_light_sky_contribution = 0.45
+	env.ambient_light_energy = 0.72
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.98
+	env.glow_enabled = false
+	env.fog_enabled = false
+	env.fog_light_color = Color(0.72, 0.86, 0.96)
+	env.fog_density = 0.0016
+	env.fog_sky_affect = 0.0
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.1
+	env.adjustment_saturation = 1.12
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	sun = DirectionalLight3D.new()
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 55.0
+	sun.shadow_bias = 0.06
+	sun.shadow_normal_bias = 1.5
+	sun.shadow_blur = 1.4
+	sun.light_energy = 1.3
+	add_child(sun)
+
+func _setup_ocean() -> void:
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2(520, 520)
+	mesh.subdivide_width = 150
+	mesh.subdivide_depth = 150
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode cull_disabled, specular_schlick_ggx;
+uniform vec3 u_deep : source_color = vec3(0.012, 0.11, 0.22);
+uniform vec3 u_shallow : source_color = vec3(0.03, 0.32, 0.45);
+uniform vec3 u_sky : source_color = vec3(0.6, 0.78, 0.95);
+uniform vec3 u_sun_dir = vec3(0.3, 0.6, -0.4);
+varying vec3 wpos;
+
+float wh(vec2 p) {
+	float h = 0.0;
+	h += sin(dot(p, normalize(vec2(1.0, 0.35))) * 0.18 + TIME * 1.1) * 0.34;
+	h += sin(dot(p, normalize(vec2(-0.4, 1.0))) * 0.31 + TIME * 1.5) * 0.17;
+	h += sin(dot(p, normalize(vec2(0.7, -0.7))) * 0.62 + TIME * 2.1) * 0.075;
+	return h;
+}
+
+void vertex() {
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float h = wh(w.xz);
+	VERTEX.y += h;
+	wpos = vec3(w.x, w.y + h, w.z);
+}
+
+void fragment() {
+	vec3 wn = normalize(cross(dFdx(wpos), dFdy(wpos)));
+	if (wn.y < 0.0) { wn = -wn; }
+	vec3 vdir = normalize(CAMERA_POSITION_WORLD - wpos);
+	float fres = pow(1.0 - max(dot(wn, vdir), 0.0), 4.0);
+	float n1 = sin(wpos.x * 0.9 + TIME * 0.7) * sin(wpos.z * 0.7 - TIME * 0.5);
+	vec3 col = mix(u_deep, u_shallow, clamp(0.35 + n1 * 0.14 + (wpos.y + 0.2) * 0.4, 0.0, 1.0));
+	col = mix(col, u_sky, clamp(fres * 0.28 + 0.02, 0.0, 1.0));
+	float dfade = smoothstep(130.0, 260.0, distance(CAMERA_POSITION_WORLD.xz, wpos.xz));
+	col = mix(col, u_sky, dfade);
+	vec3 hvec = normalize(u_sun_dir + vdir);
+	float spec = pow(max(dot(wn, hvec), 0.0), 520.0);
+	float crest = smoothstep(0.46, 0.70, wpos.y);
+	float fnoise = sin(wpos.x * 2.1 + wpos.z * 1.3 + TIME * 1.5) * 0.5 + 0.5;
+	float foam = crest * smoothstep(0.68, 0.96, fnoise);
+	col = mix(col, vec3(0.93, 0.98, 1.0), clamp(foam * 0.85, 0.0, 1.0));
+	ALBEDO = col;
+	ROUGHNESS = mix(0.62, 0.92, foam);
+	METALLIC = 0.0;
+	SPECULAR = 0.04;
+	EMISSION = vec3(1.0, 0.94, 0.82) * spec * 0.9;
+	ALPHA = 1.0;
+}
+"""
+	ocean_mat = ShaderMaterial.new()
+	ocean_mat.shader = sh
+	mesh.material = ocean_mat
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.name = "Ocean"
+	mi.extra_cull_margin = 4.0
+	add_child(mi)
+
+func _setup_camera() -> void:
+	camera = Camera3D.new()
+	camera.fov = 72.0
+	camera.near = 0.05
+	camera.far = 600.0
+	camera.current = true
+	add_child(camera)
+	hand_root = Node3D.new()
+	hand_root.position = Vector3(0.44, -0.36, -0.62)
+	hand_root.rotation_degrees = Vector3(-62.0, 14.0, -14.0)
+	camera.add_child(hand_root)
+	# 钩爪飞行体 + 绳索
+	flying_hook = Models.make_hand_tool("hook")
+	flying_hook.visible = false
+	flying_hook.scale = Vector3(0.7, 0.7, 0.7)
+	add_child(flying_hook)
+	hook_rope = MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.012
+	cm.bottom_radius = 0.012
+	cm.height = 1.0
+	cm.radial_segments = 5
+	cm.material = Models.mat(Color(0.82, 0.72, 0.5), 0.9)
+	hook_rope.mesh = cm
+	hook_rope.visible = false
+	add_child(hook_rope)
+	rod_line = MeshInstance3D.new()
+	var cm2 := CylinderMesh.new()
+	cm2.top_radius = 0.008
+	cm2.bottom_radius = 0.008
+	cm2.height = 1.0
+	cm2.radial_segments = 4
+	cm2.material = Models.mat(Color(0.9, 0.9, 0.88), 0.6)
+	rod_line.mesh = cm2
+	rod_line.visible = false
+	add_child(rod_line)
+
+func _setup_island() -> void:
+	island_node = Models.make_island(7)
+	island_node.position = Vector3(0, 0, island_z)
+	add_child(island_node)
+
+func _setup_shark() -> void:
+	shark_node = Models.make_shark()
+	shark_node.visible = false
+	add_child(shark_node)
+
+func _setup_hand() -> void:
+	if hand_model:
+		hand_model.queue_free()
+		hand_model = Models.make_hand_tool(tool)
+		hand_root.add_child(hand_model)
+
+func _update_sun(dt: float) -> void:
+	var h := fposmod(tod / DAY_LEN * 24.0, 24.0)
+	var a := (h - 6.0) / 24.0 * TAU
+	var elev := sin(a)
+	var sun_dir := Vector3(cos(a) * 0.62, elev, -0.55 - cos(a) * 0.18).normalized()
+	var day_f := smoothstep(-0.1, 0.22, elev)
+	var dusk := clampf(1.0 - absf(elev) / 0.42, 0.0, 1.0) * smoothstep(-0.32, -0.05, elev)
+	var top := Color(0.02, 0.04, 0.11).lerp(Color(0.13, 0.4, 0.8), day_f).lerp(Color(0.3, 0.28, 0.5), dusk * 0.55)
+	var hor := Color(0.05, 0.08, 0.15).lerp(Color(0.42, 0.63, 0.88), day_f).lerp(Color(0.98, 0.55, 0.3), dusk * 0.85)
+	sky_mat.sky_top_color = top
+	sky_mat.sky_horizon_color = hor
+	sky_mat.ground_bottom_color = hor.darkened(0.55)
+	sky_mat.ground_horizon_color = hor
+	env.fog_light_color = hor
+	env.ambient_light_energy = lerpf(0.2, 0.7, day_f)
+	env.ambient_light_color = Color(0.3, 0.38, 0.55).lerp(Color(0.78, 0.84, 0.95), day_f).lerp(Color(0.95, 0.62, 0.45), dusk * 0.5)
+	sun.light_energy = 0.06 + 1.22 * pow(smoothstep(-0.02, 0.3, elev), 0.75)
+	sun.light_color = Color(1.0, 0.95, 0.85).lerp(Color(1.0, 0.62, 0.35), dusk * 0.7)
+	sun.look_at_from_position(sun_dir * 60.0, Vector3.ZERO, Vector3.UP)
+	ocean_mat.set_shader_parameter("u_sky", hor)
+	ocean_mat.set_shader_parameter("u_sun_dir", sun_dir)
+	ocean_mat.set_shader_parameter("u_deep", Color(0.012, 0.11, 0.22) * lerpf(0.22, 1.0, day_f))
+	ocean_mat.set_shader_parameter("u_shallow", Color(0.03, 0.32, 0.45) * lerpf(0.22, 1.0, day_f))
+
+# ============================================================ 木筏 / 地块
+func tkey(gx: int, gz: int) -> String:
+	return "%d,%d" % [gx, gz]
+
+func add_tile(gx: int, gz: int, bites := 0, seed_v := -1) -> Dictionary:
+	var k := tkey(gx, gz)
+	if tiles.has(k): return tiles[k]
+	var sv := seed_v if seed_v >= 0 else absi(gx * 7 + gz * 3 + 5)
+	var node := Models.make_tile(sv)
+	var x := gx * TILE - 1.0
+	var z := gz * TILE - 1.0
+	node.position = Vector3(x, DECK_Y, z)
+	add_child(node)
+	var t := {"gx": gx, "gz": gz, "x": x, "z": z, "node": node, "structure": null, "bites": bites}
+	tiles[k] = t
+	return t
+
+func init_raft() -> void:
+	for k in tiles.keys():
+		var t = tiles[k]
+		if t.structure:
+			t.structure.node.queue_free()
+		t.node.queue_free()
+	tiles.clear()
+	for c in [[0, 0], [1, 0], [0, 1], [1, 1]]:
+		add_tile(c[0], c[1])
+
+func tile_at_world(x: float, z: float):
+	var gx := int(floor((x + 1.0) / TILE + 0.5))
+	var gz := int(floor((z + 1.0) / TILE + 0.5))
+	var k := tkey(gx, gz)
+	if tiles.has(k): return tiles[k]
+	return null
+
+func place_structure(tile: Dictionary, type: String, data = null) -> void:
+	if tile == null or tile.structure != null: return
+	var node: Node3D
+	var st := {"type": type, "node": node}
+	match type:
+		"purifier":
+			node = Models.make_purifier()
+			st["fuel"] = 0.0
+			st["progress"] = 0.0
+			st["ready"] = 0
+			st["water"] = node.get_node("Water")
+			st["ember"] = node.get_node("Ember")
+		"grill":
+			node = Models.make_grill()
+			st["fuel"] = 0.0
+			st["slots"] = [{"item": "", "t": 0.0}, {"item": "", "t": 0.0}, {"item": "", "t": 0.0}]
+			st["ember"] = node.get_node("Ember")
+			st["slot_nodes"] = [node.get_node("Slots/Slot0"), node.get_node("Slots/Slot1"), node.get_node("Slots/Slot2")]
+		"net":
+			node = Models.make_net()
+			st["stored"] = 0
+			st["timer"] = 8.0
+			st["bundle"] = node.get_node("Bundle")
+		_:
+			return
+	st.node = node
+	if data is Dictionary:
+		for key in data.keys():
+			if key == "slots":
+				for i in mini(3, data.slots.size()):
+					st.slots[i] = {"item": data.slots[i].get("item", ""), "t": float(data.slots[i].get("t", 0.0))}
+			elif key in st and key != "node":
+				st[key] = data[key]
+	node.position = Vector3(tile.x, DECK_Y, tile.z)
+	add_child(node)
+	tile.structure = st
+	_refresh_structure_visual(tile)
+
+func remove_tile(t: Dictionary) -> void:
+	var k := tkey(t.gx, t.gz)
+	if not tiles.has(k): return
+	if t.structure:
+		if t.structure.node: t.structure.node.queue_free()
+		t.structure = null
+	t.node.queue_free()
+	tiles.erase(k)
+
+func _refresh_structure_visual(tile: Dictionary) -> void:
+	var st = tile.structure
+	if st == null: return
+	if st.type == "purifier":
+		var lvl: float = clampf(float(st.ready) * 0.25 + float(st.progress) * 0.25, 0.0, 1.0)
+		var w: MeshInstance3D = st.water
+		w.visible = lvl > 0.02
+		var sy: float = maxf(0.02, lvl)
+		w.scale = Vector3(1.0, sy, 1.0)
+		w.position = Vector3(0.0, 0.15 + 0.3 * lvl, 0.0)
+		var running: bool = st.fuel > 0.0 and st.ready < 4
+		st.ember.visible = running
+	elif st.type == "grill":
+		st.ember.visible = st.fuel > 0.0
+		var vsig := ""
+		for sv in st.slots: vsig += "%s:%.2f|" % [sv.item, sv.t]
+		if st.get("vis_sig", "") == vsig:
+			return
+		st["vis_sig"] = vsig
+		for i in 3:
+			var sn = st.slot_nodes[i]
+			for c in sn.get_children():
+				sn.remove_child(c)
+				c.queue_free()
+			var item: String = st.slots[i].item
+			if item == "":
+				continue
+			var cooked: bool = G.COOK_MAP.get(item, "") == item or (item in G.COOK_MAP.values())
+			if G.COOK_MAP.has(item) and float(st.slots[i].t) >= 1.0:
+				cooked = true
+			var col := Color(0.62, 0.7, 0.74)
+			var sz := Vector3(0.2, 0.07, 0.1)
+			if item.contains("fish"):
+				col = Color(0.8, 0.62, 0.36) if cooked else Color(0.5, 0.66, 0.78)
+				sz = Vector3(0.26, 0.08, 0.11)
+			elif item.contains("potato"):
+				col = Color(0.78, 0.58, 0.28) if cooked else Color(0.76, 0.64, 0.38)
+				sz = Vector3(0.16, 0.09, 0.12)
+			elif item.contains("beet"):
+				col = Color(0.55, 0.26, 0.22) if cooked else Color(0.58, 0.16, 0.22)
+				sz = Vector3(0.13, 0.1, 0.13)
+			elif item.contains("shark"):
+				col = Color(0.66, 0.44, 0.26) if cooked else Color(0.72, 0.56, 0.56)
+				sz = Vector3(0.3, 0.11, 0.16)
+			Models.box(sn, sz, Vector3(0, 0, 0), col)
+	elif st.type == "net":
+		st.bundle.visible = int(st.stored) > 0
+
+# ============================================================ 漂浮物
+func random_debris_type() -> String:
+	var r := rng.randf()
+	if r < 0.3: return "plank"
+	if r < 0.5: return "plastic"
+	if r < 0.68: return "palm_leaf"
+	if r < 0.82: return "scrap"
+	if r < 0.92: return "barrel"
+	return "crate"
+
+func spawn_debris(type: String, x: float, z: float) -> Dictionary:
+	var node := Models.make_debris(type)
+	node.position = Vector3(x, 0.02, z)
+	node.rotation.y = rng.randf() * TAU
+	add_child(node)
+	var d := {"node": node, "type": type, "x": x, "z": z, "phase": rng.randf() * TAU}
+	debris.append(d)
+	return d
+
+func populate_debris() -> void:
+	for d in debris:
+		d.node.queue_free()
+	debris.clear()
+	for i in 12:
+		var x := (rng.randf() - 0.5) * 34.0
+		if absf(x) < 3.0: x += 4.0 * signf(x + 0.01)
+		var z := -4.0 - rng.randf() * 38.0
+		spawn_debris(random_debris_type(), x, z)
+
+func remove_debris(d: Dictionary) -> void:
+	var i := debris.find(d)
+	if i >= 0: debris.remove_at(i)
+	d.node.queue_free()
+
+# ============================================================ 游戏流程
+func start_new_game() -> void:
+	init_raft()
+	inv = {"plank": 3, "palm_leaf": 3, "plastic": 1}
+	tools = {"rod": false, "spear": false}
+	tool = "hook"
+	stats = {"water": 100.0, "food": 100.0, "health": 100.0}
+	tod = 8.5 / 24.0 * DAY_LEN
+	day = 1
+	elapsed = 0.0
+	ppos = Vector3(0.0, DECK_Y + EYE_H, 0.6)
+	yaw = 0.0
+	pitch = -0.08
+	island_docked = false
+	island_z = ISLAND_FAR_Z
+	island_node.position = Vector3(0, 0, island_z)
+	shark_state = "none"
+	shark_node.visible = false
+	shark_attack_t = 26.0
+	hook_fly = null
+	flying_hook.visible = false
+	hook_rope.visible = false
+	rod_state = "idle"
+	rod_line.visible = false
+	build_mode = null
+	_clear_ghost()
+	build_sheet_open = true
+	populate_debris()
+	_setup_hand()
+	ui.hide_all_modals()
+	ui._hot_sig = ""
+	state = "playing"
+	save_game()
+	ui.toast("钩爪对准海面的漂浮物，点击「使用」抛钩")
+
+func continue_game() -> void:
+	if not load_game():
+		start_new_game()
+		return
+	ui.hide_all_modals()
+	ui._hot_sig = ""
+	state = "playing"
+	ui.toast("继续上次的木筏生活")
+
+func back_to_menu() -> void:
+	state = "menu"
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	ui.show_menu(FileAccess.file_exists(SAVE_PATH))
+
+func toggle_pause() -> void:
+	if state == "playing" and not ui.craft_modal.visible:
+		state = "paused"
+		ui.open_pause()
+		save_game()
+	elif state == "paused":
+		state = "playing"
+		ui.close_pause()
+
+func open_craft() -> void:
+	if state != "playing" or ui.pause_modal.visible or ui.dead_modal.visible: return
+	ui.open_craft()
+
+func close_craft() -> void:
+	ui.close_craft()
+
+func on_craft(id: String) -> void:
+	var rec = null
+	for r in G.RECIPES:
+		if r.id == id: rec = r; break
+	if rec == null: return
+	if rec.has("tool") and tools.get(rec.tool, false):
+		return
+	for m in rec.cost.keys():
+		if inv.get(m, 0) < rec.cost[m]:
+			ui.toast("材料不够")
+			return
+	for m in rec.cost.keys():
+		inv[m] = inv.get(m, 0) - rec.cost[m]
+		if inv[m] <= 0: inv.erase(m)
+	if rec.has("tool"):
+		tools[rec.tool] = true
+		ui.toast("制作完成：%s（已加入快捷栏）" % G.TOOLS.filter(func(t): return t.id == rec.tool)[0].name)
+	else:
+		for o in rec.out.keys():
+			inv[o] = inv.get(o, 0) + rec.out[o]
+		ui.toast("制作完成：%s" % G.ITEMS[rec.out.keys()[0]].name)
+	ui.refresh_craft()
+
+func on_use_item(id: String) -> void:
+	if inv.get(id, 0) <= 0: return
+	var it = G.ITEMS.get(id, {})
+	if not (it.has("food") or it.has("water")): return
+	inv[id] -= 1
+	if inv[id] <= 0: inv.erase(id)
+	if it.has("water"):
+		stats.water = minf(100.0, stats.water + it.water)
+		ui.toast("喝下 %s，水分 +%d" % [it.name, it.water])
+	if it.has("food"):
+		stats.food = minf(100.0, stats.food + it.food)
+		ui.toast("吃下 %s，饱食 +%d" % [it.name, it.food])
+	if id.begins_with("raw_"):
+		stats.health = maxf(1.0, stats.health - 4.0)
+	ui.refresh_craft()
+
+func respawn() -> void:
+	stats = {"water": 55.0, "food": 55.0, "health": 60.0}
+	state = "playing"
+
+func set_tool(id: String) -> void:
+	if id != "hook" and id != "hammer" and not tools.get(id, false):
+		ui.toast("还没有这个工具，先去制作")
+		return
+	tool = id
+	if id != "hammer":
+		build_mode = null
+		_clear_ghost()
+		build_sheet_open = true
+		if rod_state != "idle":
+			rod_state = "idle"
+			rod_bite = false
+			rod_line.visible = false
+	_setup_hand()
+	swing = 0.2
+
+func set_joy(v: Vector2) -> void:
+	joy_vec = v
+
+func on_dock_pressed() -> void:
+	if state != "playing": return
+	if not island_docked and island_z < -20.0:
+		island_docked = true
+		ui.toast("小岛正在漂过来……")
+	elif island_docked:
+		island_docked = false
+		ui.toast("小岛漂远了")
+
+# ============================================================ 输入
+func _unhandled_input(event: InputEvent) -> void:
+	if state == "paused":
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			toggle_pause()
+		return
+	if ui.craft_modal and ui.craft_modal.visible:
+		if event is InputEventKey and event.pressed and event.keycode in [KEY_ESCAPE, KEY_B, KEY_TAB]:
+			close_craft()
+		return
+	if state != "playing" or ui.any_overlay():
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		yaw -= event.relative.x * 0.0022
+		pitch -= event.relative.y * 0.0022
+		pitch = clampf(pitch, -1.35, 1.35)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		on_use_pressed()
+	elif event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_E: on_interact_pressed()
+			KEY_F: on_dock_pressed()
+			KEY_B, KEY_TAB: open_craft()
+			KEY_ESCAPE: toggle_pause()
+			KEY_1, KEY_2, KEY_3, KEY_4:
+				var idx: int = event.keycode - KEY_1
+				var owned := _owned_tools()
+				if idx < owned.size(): set_tool(owned[idx].id)
+			KEY_H: on_use_pressed()
+	elif event is InputEventScreenDrag and is_touch:
+		if ui.joy and event.index == ui.joy.touch_idx: return
+		yaw -= event.relative.x * 0.005
+		pitch -= event.relative.y * 0.005
+		pitch = clampf(pitch, -1.35, 1.35)
+
+func _owned_tools() -> Array:
+	var out: Array = []
+	for t in G.TOOLS:
+		if t.id == "rod" and not tools.rod: continue
+		if t.id == "spear" and not tools.spear: continue
+		out.append(t)
+	return out
+
+# ============================================================ 主循环
+func _process(delta: float) -> void:
+	var dt: float = minf(delta, 0.1)
+	time += dt
+	if state == "playing" and not ui.any_overlay():
+		_update_playing(dt)
+	else:
+		if state == "playing" and ui.any_overlay():
+			_update_hand_only(dt)
+	_update_visual_only(dt)
+	_sync_ui()
+
+func _update_visual_only(dt: float) -> void:
+	# 海面 / 小岛 / 鲨鱼节点在菜单与暂停时也保持可见的缓慢动画
+	if island_node:
+		island_node.position.z = move_toward(island_node.position.z, ISLAND_DOCK_Z if island_docked else ISLAND_FAR_Z, dt * 1.1)
+		island_z = island_node.position.z
+	if shark_node.visible:
+		shark_node.position = shark_pos
+	# 相机
+	var bob := Vector3.ZERO
+	if state == "playing":
+		hand_bob += dt * 7.0
+		bob = Vector3(0, sin(hand_bob) * 0.015, 0)
+	var shake_v := Vector3.ZERO
+	if shake > 0.0:
+		shake_v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), 0) * shake * 0.08
+	camera.global_transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0)), ppos + shake_v)
+	if hand_root:
+		hand_root.position = Vector3(0.44 + sin(hand_bob * 0.5) * 0.006, -0.36 + bob.y, -0.62)
+	# 鼠标捕获
+	if not is_touch:
+		if state == "playing" and not ui.any_overlay():
+			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+				Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+		else:
+			if Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
+				Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+func _update_playing(dt: float) -> void:
+	elapsed += dt
+	tod += dt
+	if tod >= DAY_LEN:
+		tod -= DAY_LEN
+		day += 1
+	ui.day_label_set(day, int(tod / DAY_LEN * 24.0), int(fposmod(tod / DAY_LEN * 24.0, 1.0) * 60.0))
+	shake = maxf(0.0, shake - dt * 2.2)
+	use_cd = maxf(0.0, use_cd - dt)
+	spear_cd = maxf(0.0, spear_cd - dt)
+	swing = maxf(0.0, swing - dt * 3.4)
+	# 移动
+	var mv := Vector2.ZERO
+	if not is_touch:
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): mv.y -= 1.0
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): mv.y += 1.0
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): mv.x -= 1.0
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): mv.x += 1.0
+	if joy_vec.length() > 0.08:
+		mv += joy_vec
+	if mv.length() > 1.0: mv = mv.normalized()
+	if mv.length() > 0.01:
+		var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+		var right := Vector3(cos(yaw), 0.0, -sin(yaw))
+		var dir := (fwd * -mv.y + right * mv.x)
+		_try_move(dir * 3.6 * dt)
+	# 高度（木筏甲板 / 小岛沙地）
+	var gy := _ground_height(ppos.x, ppos.z)
+	ppos.y = lerpf(ppos.y, gy + EYE_H, minf(1.0, dt * 12.0))
+	# 状态衰减
+	stats.water = maxf(0.0, stats.water - dt * 0.2)
+	stats.food = maxf(0.0, stats.food - dt * 0.14)
+	if stats.water <= 0.0: stats.health -= dt * 1.6
+	if stats.food <= 0.0: stats.health -= dt * 1.2
+	if stats.water > 35.0 and stats.food > 35.0 and stats.health < 100.0:
+		stats.health = minf(100.0, stats.health + dt * 0.35)
+	if stats.health <= 0.0:
+		_die()
+		return
+	# 地块/设施
+	_update_structures(dt)
+	_update_debris(dt)
+	_update_shark(dt)
+	_update_hook(dt)
+	_update_rod(dt)
+	_update_hand(dt)
+	# 目标与提示
+	_update_targets()
+	# 建造幽灵
+	_update_build(dt)
+	# 岛采摘冷却
+	island_pick_cd = maxf(0.0, island_pick_cd - dt)
+	# 自动存档
+	save_t += dt
+	if save_t > 15.0:
+		save_t = 0.0
+		save_game()
+
+func _walkable(x: float, z: float) -> bool:
+	# 木筏地块
+	var gx := int(floor((x + 1.0) / TILE + 0.5))
+	var gz := int(floor((z + 1.0) / TILE + 0.5))
+	var k := tkey(gx, gz)
+	if tiles.has(k):
+		var t = tiles[k]
+		# 设施阻挡（中心 0.68m 内不可穿过）
+		if t.structure:
+			var dx: float = x - t.x
+			var dz: float = z - t.z
+			if dx * dx + dz * dz < 0.62 * 0.62:
+				return false
+		return true
+	# 靠岸的小岛
+	if island_docked and island_z > -12.0:
+		var dx2: float = x - island_node.position.x
+		var dz2: float = z - island_node.position.z
+		if dx2 * dx2 + dz2 * dz2 < (ISLAND_R - 0.4) * (ISLAND_R - 0.4):
+			return true
+	return false
+
+func _ground_height(x: float, z: float) -> float:
+	var gx := int(floor((x + 1.0) / TILE + 0.5))
+	var gz := int(floor((z + 1.0) / TILE + 0.5))
+	if tiles.has(tkey(gx, gz)):
+		return DECK_Y
+	if island_docked and island_z > -12.0:
+		var d: float = Vector2(x - island_node.position.x, z - island_node.position.z).length()
+		if d < ISLAND_R:
+			return 0.28 + clampf((ISLAND_R - d) * 0.13, 0.0, 0.6)
+	return DECK_Y + 12.0  # 悬空时保持原高度
+
+func _on_raft(x: float, z: float) -> bool:
+	var gx := int(floor((x + 1.0) / TILE + 0.5))
+	var gz := int(floor((z + 1.0) / TILE + 0.5))
+	return tiles.has(tkey(gx, gz))
+
+func _try_move(dp: Vector3) -> void:
+	var nx: float = ppos.x + dp.x
+	var nz: float = ppos.z + dp.z
+	if _walkable(nx, ppos.z):
+		ppos.x = nx
+	if _walkable(ppos.x, nz):
+		ppos.z = nz
+
+# ============================================================ 设施更新 / 互动
+func _update_structures(dt: float) -> void:
+	for k in tiles.keys():
+		var t = tiles[k]
+		var st = t.structure
+		if st == null: continue
+		if st.type == "purifier":
+			if st.fuel > 0.0 and st.ready < 4:
+				st.fuel = maxf(0.0, st.fuel - dt)
+				st.progress += dt / 16.0
+				if st.progress >= 1.0:
+					st.progress = 0.0
+					st.ready += 1
+					ui.toast("净水器产出 1 份淡水")
+			_refresh_structure_visual(t)
+		elif st.type == "grill":
+			if st.fuel > 0.0:
+				st.fuel = maxf(0.0, st.fuel - dt)
+				var changed := false
+				for s in st.slots:
+					if s.item != "" and G.COOK_MAP.has(s.item) and s.t < 1.0:
+						s.t = minf(1.0, s.t + dt / 12.0)
+						if s.t >= 1.0:
+							s.item = G.COOK_MAP[s.item]
+							changed = true
+				if changed:
+					ui.toast("烤架上有食物烤好了")
+					_refresh_structure_visual(t)
+			st.ember.visible = st.fuel > 0.0
+		elif st.type == "net":
+			st.timer -= dt
+			if st.timer <= 0.0:
+				st.timer = 9.0
+				if int(st.stored) < 6:
+					st.stored += 1
+					_refresh_structure_visual(t)
+
+func _near_structure(dist := 2.7):
+	var best = null
+	var best_d := dist
+	for k in tiles.keys():
+		var t = tiles[k]
+		if t.structure == null: continue
+		var d := Vector2(t.x - ppos.x, t.z - ppos.z).length()
+		if d < best_d:
+			var to := Vector3(t.x - ppos.x, 0.0, t.z - ppos.z).normalized()
+			var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+			if to.dot(fwd) > 0.2 or d < 1.3:
+				best = t
+				best_d = d
+	return best
+
+func on_interact_pressed() -> void:
+	if state != "playing" or ui.any_overlay(): return
+	# 1) 设施互动
+	var t = _near_structure()
+	if t != null:
+		var st = t.structure
+		match st.type:
+			"purifier":
+				if int(st.ready) > 0:
+					st.ready -= 1
+					inv["fresh_water"] = inv.get("fresh_water", 0) + 1
+					ui.toast("取到 1 份淡水")
+				elif st.fuel < 20.0:
+					if _burn_fuel(st, 26.0):
+						ui.toast("净水器点着了，正在净化海水")
+					else:
+						ui.toast("需要木板或棕榈叶当燃料")
+				else:
+					ui.toast("正在净化中……")
+				_refresh_structure_visual(t)
+				return
+			"grill":
+				var collected: Array = []
+				var cooked_count := 0
+				for s in st.slots:
+					if s.item != "" and (not G.COOK_MAP.has(s.item)):
+						inv[s.item] = inv.get(s.item, 0) + 1
+						collected.append(G.ITEMS[s.item].name)
+						s.item = ""
+						s.t = 0.0
+						cooked_count += 1
+				if cooked_count > 0:
+					ui.toast("取下烤好的：%s" % ", ".join(collected))
+					_refresh_structure_visual(t)
+					return
+				# 放入生食
+				var raw := ""
+				for rid in ["raw_fish", "potato", "beet", "raw_shark"]:
+					if inv.get(rid, 0) > 0:
+						raw = rid
+						break
+				var empty_i := -1
+				for i in 3:
+					if st.slots[i].item == "": empty_i = i; break
+				if raw != "" and empty_i >= 0 and st.fuel > 0.0:
+					inv[raw] -= 1
+					if inv[raw] <= 0: inv.erase(raw)
+					st.slots[empty_i] = {"item": raw, "t": 0.0}
+					ui.toast("把 %s 放上烤架" % G.ITEMS[raw].name)
+					_refresh_structure_visual(t)
+					return
+				if _burn_fuel(st, 26.0):
+					ui.toast("烤架点着了")
+					_refresh_structure_visual(t)
+					return
+				if raw != "" and empty_i >= 0:
+					ui.toast("没有燃料，先添木板或棕榈叶")
+				else:
+					ui.toast("没有可烤的食物或燃料")
+				return
+			"net":
+				var n: int = int(st.stored)
+				if n > 0:
+					var got := ""
+					for i in n:
+						var r := rng.randf()
+						var id := "plank"
+						if r < 0.3: id = "plank"
+						elif r < 0.55: id = "plastic"
+						elif r < 0.8: id = "palm_leaf"
+						elif r < 0.92: id = "scrap"
+						else: id = "stone"
+						inv[id] = inv.get(id, 0) + 1
+						got += G.ITEMS[id].name + " "
+					st.stored = 0
+					ui.toast("收集网收获：%s" % got)
+					_refresh_structure_visual(t)
+				else:
+					ui.toast("收集网还没网到东西")
+				return
+	# 2) 小岛采摘
+	if island_docked and island_z > -12.0:
+		var d: float = Vector2(ppos.x - island_node.position.x, ppos.z - island_node.position.z).length()
+		if d < ISLAND_R and island_pick_cd <= 0.0:
+			var pick: String = ["mango", "coconut", "potato", "beet"][rng.randi() % 4]
+			inv[pick] = inv.get(pick, 0) + 1
+			island_pick_cd = 4.0
+			ui.toast("在岛上找到：%s" % G.ITEMS[pick].name)
+			return
+
+func _burn_fuel(st, amount: float) -> bool:
+	for fid in G.FUEL_ITEMS:
+		if inv.get(fid, 0) > 0:
+			inv[fid] -= 1
+			if inv[fid] <= 0: inv.erase(fid)
+			st.fuel = minf(60.0, float(st.fuel) + amount)
+			return true
+	return false
+
+# ============================================================ 工具动作
+func _update_targets() -> void:
+	target_debris = null
+	if tool == "hook" and hook_fly == null:
+		var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+		var cam_pos := ppos
+		var best := 999.0
+		for d in debris:
+			var v: Vector3 = Vector3(d.x - cam_pos.x, 0.0, d.z - cam_pos.z)
+			var dist := v.length()
+			if dist < 2.0 or dist > 24.0: continue
+			var dot := v.normalized().dot(fwd)
+			if dot > 0.86 and dist < best:
+				best = dist
+				target_debris = d
+	target_struct = _near_structure()
+
+func on_use_pressed() -> void:
+	if state != "playing" or ui.any_overlay() or use_cd > 0.0: return
+	use_cd = 0.28
+	swing = 1.0
+	match tool:
+		"hook":
+			if hook_fly != null: return
+			if target_debris == null:
+				ui.toast("对准海面上的漂浮物，点击「抛钩」")
+				return
+			hook_fly = {"d": target_debris, "t": 0.0, "state": "out"}
+			flying_hook.visible = true
+			hook_rope.visible = true
+		"rod":
+			if rod_state == "idle":
+				rod_state = "cast"
+				rod_t = 2.0 + rng.randf() * 2.5
+				rod_bite = false
+				rod_line.visible = true
+				ui.toast("抛竿，等待鱼儿上钩……")
+			elif rod_state == "cast" and not rod_bite:
+				rod_state = "idle"
+				rod_line.visible = false
+				ui.toast("收竿")
+			elif rod_bite:
+				rod_state = "idle"
+				rod_bite = false
+				rod_line.visible = false
+				var r := rng.randf()
+				var got := "raw_fish"
+				if r < 0.62: got = "raw_fish"
+				elif r < 0.78: got = "potato"
+				elif r < 0.88: got = "plastic"
+				else: got = "raw_shark"
+				inv[got] = inv.get(got, 0) + 1
+				ui.toast("钓到了：%s" % G.ITEMS[got].name)
+		"spear":
+			if spear_cd > 0.0: return
+			spear_cd = 0.6
+			spear_anim = 1.0
+			if shark_state != "none" and shark_node.visible:
+				var d := Vector3(shark_pos.x - ppos.x, 0.0, shark_pos.z - ppos.z).length()
+				if d < 3.8:
+					_shark_hit()
+		"hammer":
+			if build_mode != null:
+				on_place()
+			else:
+				build_sheet_open = not build_sheet_open
+
+func _update_hook(dt: float) -> void:
+	if hook_fly == null:
+		flying_hook.visible = false
+		hook_rope.visible = false
+		return
+	var d: Dictionary = hook_fly.d
+	if not is_instance_valid(d.node) or debris.find(d) < 0:
+		hook_fly = null
+		flying_hook.visible = false
+		hook_rope.visible = false
+		return
+	var cam := ppos + Vector3(0.35, -0.25, 0.0).rotated(Vector3.UP, yaw)
+	var target := Vector3(d.x, 0.25, d.z)
+	hook_fly.t += dt
+	if hook_fly.state == "out":
+		var k: float = clampf(hook_fly.t / 0.42, 0.0, 1.0)
+		var pos := cam.lerp(target, k)
+		pos.y += sin(k * PI) * 1.2
+		flying_hook.position = pos
+		flying_hook.rotation = Vector3(0.4, yaw, 0.0)
+		_place_rope(hook_rope, cam, pos)
+		if k >= 1.0:
+			hook_fly.state = "back"
+			hook_fly.t = 0.0
+			_give_debris_loot(d.type)
+			remove_debris(d)
+	elif hook_fly.state == "back":
+		var k2: float = clampf(hook_fly.t / 0.3, 0.0, 1.0)
+		var pos2 := target.lerp(cam, k2)
+		flying_hook.position = pos2
+		_place_rope(hook_rope, cam, pos2)
+		if k2 >= 1.0:
+			hook_fly = null
+			flying_hook.visible = false
+			hook_rope.visible = false
+
+func _place_rope(line: MeshInstance3D, a: Vector3, b: Vector3) -> void:
+	var mid := (a + b) * 0.5
+	var dir := b - a
+	var len := dir.length()
+	if len < 0.01: return
+	line.position = mid
+	var up := Vector3.UP if absf(dir.normalized().dot(Vector3.UP)) < 0.98 else Vector3.RIGHT
+	line.look_at(b, up)
+	line.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+	line.scale = Vector3(1, len, 1)
+
+func _give_debris_loot(type: String) -> void:
+	var got := ""
+	match type:
+		"plank":
+			var n := 1 + (1 if rng.randf() < 0.4 else 0)
+			inv["plank"] = inv.get("plank", 0) + n
+			got = "木板 ×%d" % n
+		"plastic":
+			var n2 := 1 + (1 if rng.randf() < 0.35 else 0)
+			inv["plastic"] = inv.get("plastic", 0) + n2
+			got = "塑料 ×%d" % n2
+		"palm_leaf":
+			var n3 := 1 + (1 if rng.randf() < 0.4 else 0)
+			inv["palm_leaf"] = inv.get("palm_leaf", 0) + n3
+			got = "棕榈叶 ×%d" % n3
+		"scrap":
+			inv["scrap"] = inv.get("scrap", 0) + 1
+			got = "废铁 ×1"
+			if rng.randf() < 0.35:
+				inv["plastic"] = inv.get("plastic", 0) + 1
+				got += " 塑料 ×1"
+		"barrel":
+			inv["plastic"] = inv.get("plastic", 0) + 2
+			inv["scrap"] = inv.get("scrap", 0) + 1
+			got = "塑料 ×2 废铁 ×1"
+		"crate":
+			inv["plank"] = inv.get("plank", 0) + 1
+			inv["scrap"] = inv.get("scrap", 0) + 1
+			inv["plastic"] = inv.get("plastic", 0) + 1
+			got = "木板 ×1 废铁 ×1 塑料 ×1"
+			if rng.randf() < 0.3:
+				inv["stone"] = inv.get("stone", 0) + 1
+				got += " 石头 ×1"
+	ui.toast("打捞到：" + got)
+
+func _update_rod(dt: float) -> void:
+	if rod_state == "cast":
+		rod_t -= dt
+		var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+		var a := ppos + (fwd * 1.1 + Vector3(0, -0.35, 0))
+		var b := Vector3(ppos.x + fwd.x * 7.0, 0.12, ppos.z + fwd.z * 7.0)
+		_place_rope(rod_line, a, b)
+		if rod_t <= 0.0:
+			rod_bite = true
+			ui.toast("有鱼咬钩了！点击「使用」收竿")
+			shake = maxf(shake, 0.3)
+
+func _update_hand(dt: float) -> void:
+	if hand_root == null: return
+	var s := sin(swing * PI)
+	var rot_deg := Vector3(-62.0, 14.0, -14.0)
+	match tool:
+		"hook":
+			rot_deg.x -= s * 38.0
+		"rod":
+			rot_deg.x -= s * 22.0
+		"spear":
+			rot_deg.x -= s * 30.0
+			hand_root.position.z = -0.62 - s * 0.28
+		"hammer":
+			rot_deg.x -= s * 55.0
+	hand_root.rotation_degrees = hand_root.rotation_degrees.lerp(rot_deg, minf(1.0, dt * 18.0))
+	if tool != "spear":
+		hand_root.position.z = -0.62
+
+func _update_hand_only(dt: float) -> void:
+	swing = maxf(0.0, swing - dt * 3.4)
+	_update_hand(dt)
+
+func _update_debris(dt: float) -> void:
+	for i in range(debris.size() - 1, -1, -1):
+		var d = debris[i]
+		d.z += 0.26 * dt
+		if d.z > 26.0:
+			# 漂到背后了，回收重生
+			d.x = (rng.randf() - 0.5) * 38.0
+			if absf(d.x) < 3.2: d.x += 5.0 * (1.0 if d.x >= 0 else -1.0)
+			d.z = -46.0 - rng.randf() * 16.0
+		var bob := 0.02 + sin(time * 1.6 + d.phase) * 0.05
+		d.node.position = Vector3(d.x, bob, d.z)
+		d.node.rotation.y += dt * 0.15
+
+# ============================================================ 鲨鱼
+func _update_shark(dt: float) -> void:
+	if shark_state == "none":
+		shark_attack_t -= dt
+		if shark_attack_t <= 0.0:
+			shark_ang = rng.randf() * TAU
+			shark_state = "circle"
+			shark_t = 0.0
+			shark_attack_t = 12.0 + rng.randf() * 8.0
+			shark_node.visible = true
+			ui.toast("水面下有鲨鱼在绕圈……")
+		return
+	if not shark_node.visible: return
+	shark_t += dt
+	var origin := Vector3.ZERO
+	match shark_state:
+		"circle":
+			var radius := 12.0
+			shark_ang += 0.22 * dt
+			shark_pos = Vector3(cos(shark_ang) * radius, -0.4, sin(shark_ang) * radius)
+			var tang := Vector3(-sin(shark_ang), 0.0, cos(shark_ang))
+			shark_node.rotation.y = atan2(tang.x, tang.z)
+			shark_attack_t -= dt
+			if shark_attack_t <= 0.0 and tiles.size() > 0:
+				var keys := tiles.keys()
+				var tk = tiles[keys[rng.randi() % keys.size()]]
+				shark_target = tk
+				var out := Vector3(tk.x, 0.0, tk.z)
+				if out.length() < 0.1: out = Vector3(1, 0, 0)
+				shark_from = shark_pos
+				shark_to = Vector3(tk.x, -0.25, tk.z) + out.normalized() * 1.45
+				shark_state = "approach"
+				shark_t = 0.0
+				ui.toast("鲨鱼游过来了！")
+		"approach":
+			var k: float = clampf(shark_t / 2.2, 0.0, 1.0)
+			shark_pos = shark_from.lerp(shark_to, k)
+			var dir := (shark_to - shark_from)
+			if dir.length() > 0.01:
+				shark_node.rotation.y = atan2(dir.x, dir.z)
+			shake = maxf(shake, 0.15)
+			if k >= 1.0:
+				shark_state = "bite"
+				shark_t = 2.6
+		"bite":
+			shark_t -= dt
+			shake = maxf(shake, 0.55)
+			shark_pos = shark_to + Vector3(sin(time * 22.0) * 0.16, sin(time * 14.0) * 0.12, cos(time * 20.0) * 0.12)
+			if shark_t <= 0.0:
+				if shark_target != null and tiles.has(tkey(shark_target.gx, shark_target.gz)):
+					var tk2 = tiles[tkey(shark_target.gx, shark_target.gz)]
+					tk2.bites += 1
+					if tk2.bites >= 3:
+						remove_tile(tk2)
+						ui.toast("一块木筏地基被鲨鱼咬散了！")
+					else:
+						ui.toast("鲨鱼啃了木筏一口（%d/3）" % tk2.bites)
+						shake = 1.0
+				shark_state = "retreat"
+				shark_t = 0.0
+				shark_attack_t = 20.0 + rng.randf() * 10.0
+		"retreat":
+			var k2: float = clampf(shark_t / 1.6, 0.0, 1.0)
+			var back := shark_pos.normalized() * 14.0
+			back.y = -0.45
+			shark_pos = shark_pos.lerp(back, k2 * 0.4 + dt)
+			var d2 := shark_pos.normalized()
+			shark_node.rotation.y = atan2(d2.x, d2.z)
+			if k2 >= 1.0:
+				shark_state = "circle"
+				shark_ang = atan2(shark_pos.z, shark_pos.x)
+		"flee":
+			shark_t -= dt
+			var away := shark_pos.normalized() * (14.0 + (10.0 - shark_t) * 1.2)
+			away.y = -0.6
+			shark_pos = away
+			shark_node.rotation.y = atan2(shark_pos.x, shark_pos.z)
+			if shark_t <= 0.0:
+				shark_state = "circle"
+				shark_attack_t = 22.0
+				shark_ang = atan2(shark_pos.z, shark_pos.x)
+	shark_node.position = shark_pos
+	shark_node.position.y += sin(time * 3.0) * 0.05
+
+func _shark_hit() -> void:
+	shark_state = "flee"
+	shark_t = 10.0
+	shake = 0.8
+	ui.toast("刺中了鲨鱼！它逃走了")
+	inv["raw_shark"] = inv.get("raw_shark", 0) + 1
+
+# ============================================================ 建造模式
+func _make_ghost(id: String) -> Node3D:
+	var gm := StandardMaterial3D.new()
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gm.albedo_color = Color(0.45, 0.95, 0.5, 0.55)
+	ghost_mat_g = gm
+	var rm := StandardMaterial3D.new()
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.albedo_color = Color(0.95, 0.35, 0.3, 0.55)
+	ghost_mat_r = rm
+	var n: Node3D = Models.make_tile(3) if id == "foundation" else _make_structure_model(id)
+	_apply_override(n, gm)
+	return n
+
+func _make_structure_model(id: String) -> Node3D:
+	match id:
+		"purifier": return Models.make_purifier()
+		"grill": return Models.make_grill()
+		"net": return Models.make_net()
+	return Models.make_tile(1)
+
+func _apply_override(n: Node, mat: Material) -> void:
+	if n is MeshInstance3D:
+		n.material_override = mat
+	for c in n.get_children(): _apply_override(c, mat)
+
+func _clear_ghost() -> void:
+	if ghost:
+		ghost.queue_free()
+		ghost = null
+	build_candidate = {}
+
+func on_build_select(id: String) -> void:
+	build_mode = {"id": id}
+	_clear_ghost()
+	ghost = _make_ghost(id)
+	ghost.visible = false
+	add_child(ghost)
+	_update_build(0.0)
+
+func cancel_build() -> void:
+	build_mode = null
+	_clear_ghost()
+
+func _can_afford(cost: Dictionary) -> bool:
+	for m in cost.keys():
+		if inv.get(m, 0) < cost[m]: return false
+	return true
+
+func _pay(cost: Dictionary) -> void:
+	for m in cost.keys():
+		inv[m] = inv.get(m, 0) - cost[m]
+		if inv[m] <= 0: inv.erase(m)
+
+func _build_def(id: String) -> Dictionary:
+	for b in G.BUILDS:
+		if b.id == id: return b
+	return G.BUILDS[0]
+
+func _update_build(dt: float) -> void:
+	if build_mode == null or ui.any_overlay():
+		if ghost: ghost.visible = false
+		return
+	var b := _build_def(build_mode.id)
+	var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var cand := {"valid": false}
+	if b.id == "foundation":
+		# 在已有地块旁找离准星最近的一块空位
+		var best_d := 999.0
+		var cands := {}
+		for k in tiles.keys():
+			var t = tiles[k]
+			for off in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+				var gx: int = t.gx + off[0]
+				var gz: int = t.gz + off[1]
+				var ck := tkey(gx, gz)
+				if tiles.has(ck) or cands.has(ck): continue
+				cands[ck] = Vector2(gx, gz)
+		if cands.size() > 0:
+			# 以视线与甲板平面的交点为准
+			var hit := _aim_on_deck(7.0)
+			var aim_pt := Vector2(hit.x, hit.z) if hit != Vector3.INF else Vector2(ppos.x + fwd.x * 2.4, ppos.z + fwd.z * 2.4)
+			var best := Vector2.ZERO
+			for c in cands.values():
+				var wx: float = c.x * TILE - 1.0
+				var wz: float = c.y * TILE - 1.0
+				var dd := Vector2(wx, wz).distance_to(aim_pt)
+				if dd < best_d:
+					best_d = dd
+					best = c
+			# 只允许光标 2.2m 内的候选
+			var bx: float = best.x * TILE - 1.0
+			var bz: float = best.y * TILE - 1.0
+			if Vector2(bx, bz).distance_to(aim_pt) < 3.6:
+				cand = {"valid": true, "gx": int(best.x), "gz": int(best.y), "pos": Vector3(bx, DECK_Y, bz), "tile": null}
+	else:
+		var hit2 := _aim_on_deck(6.5)
+		if hit2 != Vector3.INF:
+			var t2 = tile_at_world(hit2.x, hit2.z)
+			if t2 != null and t2.structure == null and Vector2(hit2.x - t2.x, hit2.z - t2.z).length() < 0.95:
+				cand = {"valid": true, "gx": t2.gx, "gz": t2.gz, "pos": Vector3(t2.x, DECK_Y, t2.z), "tile": t2}
+	if cand.valid and not _can_afford(b.cost):
+		cand.valid = false
+	build_candidate = cand
+	if ghost:
+		ghost.visible = cand.valid or cand.has("pos")
+		if cand.has("pos"):
+			ghost.position = cand.pos
+		_apply_override(ghost, ghost_mat_g if cand.valid else ghost_mat_r)
+
+func _aim_on_deck(maxd: float) -> Vector3:
+	# 相机射线与 y=DECK_Y 平面求交
+	var dir := Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
+	if absf(dir.y) < 0.001: return Vector3.INF
+	var t: float = (DECK_Y - ppos.y) / dir.y
+	if t < 0.0 or t > maxd: return Vector3.INF
+	return ppos + dir * t
+
+func on_place() -> void:
+	if build_mode == null or state != "playing": return
+	var b := _build_def(build_mode.id)
+	if not build_candidate.get("valid", false):
+		ui.toast("这里不能建造，或材料不够")
+		return
+	_pay(b.cost)
+	if b.id == "foundation":
+		add_tile(build_candidate.gx, build_candidate.gz)
+		ui.toast("扩建了木筏地基")
+	else:
+		var t = build_candidate.tile
+		# 再次确认地块仍在
+		if t != null and tiles.has(tkey(t.gx, t.gz)) and t.structure == null:
+			place_structure(t, b.id)
+			ui.toast("建好了：%s" % b.name)
+	swing = 1.0
+	if not _can_afford(b.cost):
+		cancel_build()
+
+# ============================================================ UI 同步 / 死亡
+func _sync_ui() -> void:
+	if ui == null: return
+	ui.set_bars(stats.water, stats.food, stats.health)
+	ui.refresh_hotbar(self)
+	if state == "playing" and not ui.any_overlay():
+		var pr := ""
+		if build_mode != null:
+			pr = "准星对准木筏：点击「放置」建造，或点「取消」"
+		elif tool == "hammer":
+			if build_sheet_open:
+				pr = ""
+			else:
+				pr = "点击「使用」重新打开建造菜单"
+		elif tool == "hook":
+			pr = "对准海面上的漂浮物，点击「抛钩」" if target_debris != null and hook_fly == null else ""
+			if hook_fly != null: pr = ""
+		elif tool == "rod":
+			if rod_bite: pr = "有鱼咬钩了！点击「使用」收竿"
+			elif rod_state == "cast": pr = "等待鱼儿上钩……"
+			else: pr = "点击「使用」抛竿钓鱼"
+		elif tool == "spear":
+			pr = "鲨鱼靠近时点击「使用」刺它" if shark_state != "none" else ""
+		if target_struct != null and tool != "hammer" and build_mode == null:
+			var nm: String = {"purifier": "使用净水器", "grill": "使用烤架", "net": "收集网"}[target_struct.structure.type]
+			pr = "E  " + nm
+		ui.set_prompt(pr)
+		# 靠岸提示
+		dock_prompt = ""
+		if not island_docked and island_node.position.z < -22.0 and _on_raft(ppos.x, ppos.z):
+			var edge := false
+			for k in tiles.keys():
+				var t = tiles[k]
+				if absf(t.x - ppos.x) < 2.6 and absf(t.z - ppos.z) < 2.6: edge = true
+			if edge: dock_prompt = "呼叫小岛"
+		elif island_docked and absf(island_node.position.z - ISLAND_DOCK_Z) < 1.0:
+			dock_prompt = "推开小岛"
+		if dock_prompt != "" and not is_touch:
+			ui.set_prompt(("F  " + dock_prompt) if ui.prompt_lbl.text == "" else ui.prompt_lbl.text + "    F  " + dock_prompt)
+		# 建造菜单/放置条
+		var show_sheet: bool = tool == "hammer" and build_mode == null and build_sheet_open
+		var placing: bool = build_mode != null
+		var flag: int = (1 if show_sheet else 0) + (2 if placing else 0)
+		if flag != _last_ui_sheet:
+			_last_ui_sheet = flag
+			ui.set_build_ui(show_sheet, placing)
+		elif show_sheet or placing:
+			ui.refresh_build_sheet()
+	else:
+		if _last_ui_sheet != 0:
+			_last_ui_sheet = 0
+			ui.set_build_ui(false, false)
+
+func _die() -> void:
+	state = "dead"
+	ui.set_prompt("")
+	ui.open_dead()
+
+# ============================================================ 存档
+func save_game() -> void:
+	if state != "playing" and state != "paused": return
+	var tarr: Array = []
+	for k in tiles.keys():
+		var t = tiles[k]
+		var d := {"gx": t.gx, "gz": t.gz, "bites": t.bites, "type": "", "data": null}
+		if t.structure != null:
+			var st = t.structure
+			d.type = st.type
+			match st.type:
+				"purifier": d.data = {"fuel": st.fuel, "progress": st.progress, "ready": st.ready}
+				"grill":
+					var sl: Array = []
+					for s in st.slots: sl.append({"item": s.item, "t": s.t})
+					d.data = {"fuel": st.fuel, "slots": sl}
+				"net": d.data = {"stored": st.stored, "timer": st.timer}
+		tarr.append(d)
+	var data := {
+		"v": 2, "inv": inv, "tools": tools, "tool": tool, "stats": stats,
+		"tod": tod, "day": day, "pos": [ppos.x, ppos.z], "yaw": yaw, "pitch": pitch,
+		"tiles": tarr, "island_docked": island_docked, "island_z": island_node.position.z,
+		"attack_t": shark_attack_t,
+	}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(data))
+		f.close()
+
+func load_game() -> bool:
+	if not FileAccess.file_exists(SAVE_PATH): return false
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null: return false
+	var txt := f.get_as_text()
+	f.close()
+	var parsed = JSON.parse_string(txt)
+	if typeof(parsed) != TYPE_DICTIONARY: return false
+	var d: Dictionary = parsed
+	if int(d.get("v", 0)) != 2: return false
+	init_raft()
+	# 清理旧结构已由 init_raft 完成；重建地块与设施
+	for td in d.get("tiles", []):
+		var t := add_tile(int(td.gx), int(td.gz), int(td.get("bites", 0)))
+		if String(td.get("type", "")) != "":
+			place_structure(t, td.type, td.get("data"))
+	inv = {}
+	for k in d.get("inv", {}).keys():
+		inv[k] = int(d.inv[k])
+	tools = {"rod": bool(d.get("tools", {}).get("rod", false)), "spear": bool(d.get("tools", {}).get("spear", false))}
+	tool = "hook"
+	var st: Dictionary = d.get("stats", {})
+	stats = {"water": float(st.get("water", 100.0)), "food": float(st.get("food", 100.0)), "health": float(st.get("health", 100.0))}
+	tod = float(d.get("tod", 8.5 / 24.0 * DAY_LEN))
+	day = int(d.get("day", 1))
+	var p: Array = d.get("pos", [0.0, 0.6])
+	ppos = Vector3(float(p[0]), DECK_Y + EYE_H, float(p[1]))
+	yaw = float(d.get("yaw", 0.0))
+	pitch = float(d.get("pitch", -0.08))
+	island_docked = bool(d.get("island_docked", false))
+	island_z = float(d.get("island_z", ISLAND_FAR_Z))
+	island_node.position = Vector3(0, 0, island_z)
+	shark_state = "none"
+	shark_node.visible = false
+	shark_attack_t = float(d.get("attack_t", 26.0))
+	build_mode = null
+	_clear_ghost()
+	rod_state = "idle"
+	rod_line.visible = false
+	populate_debris()
+	_setup_hand()
+	_update_sun(0.0)
+	return true
+
+# ============================================================ 自测（--selftest）
+func _run_selftest() -> void:
+	await get_tree().process_frame
+	start_new_game()
+	await get_tree().process_frame
+	var fails: Array = []
+	# 1) 初始状态
+	if tiles.size() != 4: fails.append("initial tiles %d" % tiles.size())
+	if inv.get("plank", 0) != 3: fails.append("initial plank")
+	# 2) 采集打捞
+	inv["plank"] = 20; inv["palm_leaf"] = 20; inv["plastic"] = 20; inv["scrap"] = 10; inv["stone"] = 10
+	on_craft("rope")
+	on_craft("rope")
+	if inv.get("rope", 0) != 2: fails.append("craft rope")
+	on_craft("rod")
+	if not tools.rod: fails.append("craft rod")
+	on_craft("spear")
+	if not tools.spear: fails.append("craft spear")
+	# 3) 建筑
+	var t0 = tiles[tkey(0, 0)]
+	place_structure(t0, "purifier")
+	inv["plank"] = 30
+	on_interact_or_fuel(t0)
+	if t0.structure.fuel <= 0.0: fails.append("purifier fuel")
+	var t1 = tiles[tkey(1, 0)]
+	place_structure(t1, "grill")
+	inv["plank"] = 30
+	on_interact_or_fuel(t1)
+	inv["raw_fish"] = 2
+	on_interact_or_fuel(t1)
+	# 直接推进烹饪
+	t1.structure.slots[0] = {"item": "raw_fish", "t": 1.0}
+	t1.structure.slots[0].item = G.COOK_MAP["raw_fish"]
+	on_interact_or_fuel(t1)
+	if inv.get("cooked_fish", 0) < 1: fails.append("grill cook")
+	var t2 = tiles[tkey(0, 1)]
+	place_structure(t2, "net")
+	t2.structure.stored = 3
+	t2.structure.timer = 999.0
+	on_interact_or_fuel(t2)
+	if inv.get("plank", 0) + inv.get("plastic", 0) + inv.get("palm_leaf", 0) <= 0: fails.append("net collect")
+	# 4) 建造模式：地基
+	set_tool("hammer")
+	yaw = 0.0; pitch = -1.0
+	ppos = Vector3(0.0, DECK_Y + EYE_H, 1.0)
+	on_build_select("foundation")
+	_update_build(0.0)
+	if not build_candidate.get("valid", false): fails.append("foundation candidate")
+	var before := tiles.size()
+	on_place()
+	if tiles.size() != before + 1: fails.append("place foundation %d->%d" % [before, tiles.size()])
+	# 5) 抛钩
+	set_tool("hook")
+	remove_debris_all()
+	var dd := spawn_debris("plank", 0.0, -6.0)
+	yaw = 0.0; pitch = 0.0
+	_update_targets()
+	if target_debris != dd: fails.append("hook target")
+	var pl: int = int(inv.get("plank", 0))
+	use_cd = 0.0
+	on_use_pressed()
+	for i in 80: _update_hook(0.03)
+	await get_tree().process_frame
+	if inv.get("plank", 0) <= pl: fails.append("hook loot")
+	# 6) 钓鱼
+	set_tool("rod")
+	use_cd = 0.0
+	on_use_pressed()
+	if rod_state != "cast": fails.append("rod cast")
+	rod_t = 0.0
+	_update_rod(0.01)
+	if not rod_bite: fails.append("rod bite")
+	use_cd = 0.0
+	on_use_pressed()
+	if rod_state != "idle": fails.append("rod catch")
+	# 7) 鲨鱼 + 矛
+	shark_state = "none"
+	shark_node.visible = true
+	shark_pos = Vector3(ppos.x + 2.5, -0.3, ppos.z)
+	shark_state = "bite"
+	set_tool("spear")
+	use_cd = 0.0; spear_cd = 0.0
+	on_use_pressed()
+	if shark_state != "flee": fails.append("spear hit")
+	# 8) 吃/喝
+	inv["fresh_water"] = 1; stats.water = 40.0
+	on_use_item("fresh_water")
+	if stats.water <= 40.0: fails.append("drink")
+	# 9) 存档读档
+	tiles[tkey(0, 0)].structure.ready = 2
+	save_game()
+	var cnt := tiles.size()
+	inv["plank"] = 123
+	if not load_game(): fails.append("load_game")
+	if tiles.size() != cnt: fails.append("load tiles %d != %d" % [tiles.size(), cnt])
+	if inv.get("plank", 0) == 123: fails.append("load inv")
+	if tiles[tkey(0, 0)].structure == null or tiles[tkey(0, 0)].structure.type != "purifier": fails.append("load structure")
+	if int(tiles[tkey(0, 0)].structure.ready) != 2: fails.append("load purifier ready")
+	# 10) 小岛靠岸与行走
+	island_docked = true
+	island_node.position.z = ISLAND_DOCK_Z
+	island_z = ISLAND_DOCK_Z
+	if not _walkable(0.0, ISLAND_DOCK_Z + 1.5): fails.append("island walkable")
+	print("SELFTEST ", "PASS" if fails.is_empty() else "FAIL " + str(fails))
+	await get_tree().process_frame
+	get_tree().quit(0 if fails.is_empty() else 1)
+
+func on_interact_or_fuel(t) -> void:
+	# 自测用：模拟站在设施前按互动
+	var old := ppos
+	ppos = Vector3(t.x, DECK_Y + EYE_H, t.z + 1.5)
+	yaw = atan2(-(t.x - ppos.x), -(t.z - ppos.z))
+	on_interact_pressed()
+	ppos = old
+
+func remove_debris_all() -> void:
+	for d in debris:
+		d.node.queue_free()
+	debris.clear()
+
+
+func _run_smoke() -> void:
+	await get_tree().process_frame
+	start_new_game()
+	for i in 6: await get_tree().process_frame
+	set_tool("hammer")
+	for i in 4: await get_tree().process_frame
+	open_craft()
+	for i in 4: await get_tree().process_frame
+	close_craft()
+	for i in 4: await get_tree().process_frame
+	print("SMOKE DONE")
+	get_tree().quit(0)
+
+

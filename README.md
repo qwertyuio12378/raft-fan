@@ -3,9 +3,18 @@
 一款原创素材的 3D 海上木筏生存小游戏（Raft 同人，非官方）。
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
-- 在线试玩：https://qwertyuio12378.github.io/raft-fan/
-- Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.5.1.apk
-- 版本：v1.5.1（versionCode 8，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线）
+- Godot 4 重制版在线试玩（Web）：https://qwertyuio12378.github.io/raft-fan/godot/
+- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.0.0.apk
+- 旧版 three.js 网页版：https://qwertyuio12378.github.io/raft-fan/ ｜ 旧版 APK：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.5.1.apk
+- 版本：**v2.0.0（Godot 4.3 开源引擎重制）**，versionCode 9，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+
+## v2.0.0 Godot 4 开源引擎重制版
+
+- 整款游戏从 three.js 单文件网页迁移到 **Godot 4.3 开源引擎**（GL Compatibility 渲染器）：真正的 3D 场景树、PBR 材质、平行光实时阴影（4 级联 2048）、ACES 色调映射、MSAA 4x、昼夜循环天光与海面自定义着色器（多频波浪顶点位移、菲涅尔、浪尖白沫、太阳高光、远距离融入天际线）。
+- 原生双端产物：`godot/` 为 Godot Web 导出（非线程模板，GitHub Pages 直接可玩）；`raft-fan-godot-v2.0.0.apk` 为 Godot Android 导出（arm64-v8a + armeabi-v7a，使用原 raftfan 签名）。
+- 玩法完整保留并接入原生场景：木筏地基网格与 10 格官方快捷栏（只显示已有工具）、钩爪抛钩打捞、制作/背包 5×4 面板与写实 AI 图标、建造锤 Γ 形建造菜单与绿色/红色半透明放置预览、净水器（烧燃料→净化→取水，储水罐水位实时变化）、烤架（3 槽生食→烤熟→取食）、收集网（自动网获物资并显示网兜包裹）、鱼竿钓鱼、木矛驱鲨与鲨鱼绕圈/靠近/啃咬循环（地基被啃 3 次散架）、小岛呼叫靠岸与登岛采摘、昼夜与日期时钟、自动存档与「继续游戏」。
+- 字体使用拉丁+中文回退链（DejaVu Sans + Droid Sans Fallback），界面与 HUD 数字/中文不再缺字；触屏（左下摇杆、右下使用/互动、靠岸按钮、快捷栏点选）与桌面键鼠两套操作同时可用。
+- 源码位于 `godot-src/`（`project.godot`、`main.tscn`、`scripts/{main,data,models,ui}.gd`、`assets/{icons,fonts}`），`--headless -- --selftest` 内置自测覆盖制作、建筑互动、地基放置、抛钩、钓鱼、刺杀鲨鱼、进食、存读档与小岛行走；Web 截图回归脚本 `tests/godot_shot.mjs`。
 
 ## v1.5.1 快捷栏只显示已有工具
 
