@@ -603,7 +603,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		yaw -= event.relative.x * 0.0022
 		pitch -= event.relative.y * 0.0022
 		pitch = clampf(pitch, -1.35, 1.35)
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not is_touch:
 		on_use_pressed()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:

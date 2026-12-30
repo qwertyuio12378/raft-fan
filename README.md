@@ -4,9 +4,13 @@
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - Godot 4 重制版在线试玩（Web）：https://qwertyuio12378.github.io/raft-fan/godot/
-- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.0.0.apk
+- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.0.1.apk
 - 旧版 three.js 网页版：https://qwertyuio12378.github.io/raft-fan/ ｜ 旧版 APK：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.5.1.apk
-- 版本：**v2.0.0（Godot 4.3 开源引擎重制）**，versionCode 9，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+- 版本：**v2.0.1（Godot 4.3 开源引擎重制）**，versionCode 10，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+
+## v2.0.1 修复触屏完全点不动
+
+- 修复 Android 真机/触屏上所有按钮（主菜单、快捷栏、背包、制作、建造页签、摇杆、使用/互动）点不动的问题：开启 Godot 的 `input_devices/pointing/emulate_mouse_from_touch=true`，让触摸事件正常转成 GUI 点击；同时桌面鼠标左键使用工具的逻辑加 `not is_touch` 保护，触屏上点空白处不会误触使用工具。Web 端触屏模拟测试：触摸点击「新游戏」「背包」均正常响应，0 控制台报错。
 
 ## v2.0.0 Godot 4 开源引擎重制版
 
