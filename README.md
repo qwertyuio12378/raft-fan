@@ -4,9 +4,18 @@
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - Godot 4 重制版在线试玩（Web）：https://qwertyuio12378.github.io/raft-fan/godot/
-- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.1.0.apk
+- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.2.0.apk
 - 旧版 three.js 网页版：https://qwertyuio12378.github.io/raft-fan/ ｜ 旧版 APK：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.5.1.apk
-- 版本：**v2.1.0（Godot 4.3 开源引擎重制 · 写实贴图版）**，versionCode 11，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+- 版本：**v2.2.0（Godot 4.3 开源引擎重制 · Raft 式固定岛屿航行版）**，versionCode 12，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+
+## v2.2.0 Raft 式航行：固定岛屿 + 洋流 / 船帆 / 船舵 / 船锚
+
+- 彻底去掉旧的「呼叫小岛 / 推开小岛」机制，改为 Raft 式航行：**8 座小岛固定在世界坐标里**（椰林小岛、棕榈湾、礁石岛、大本营岛、东岸岛、西岸岛、远航岛、西侧岛），不会跟着木筏走。
+- 世界坐标系统：木筏以 `raft_pos / raft_yaw / raft_vel` 在世界里漂移，海面着色器、小岛、漂浮物反向变换回木筏本地坐标，看起来就是木筏在海上航行、岛屿留在原地。
+- 洋流恒定推动木筏前进；甲板上新增三件真实航海部件（按 E 互动）：**船帆**（张帆后顺风/斜顺风加速最高约 3.5 m/s，顶风失效）、**船舵**（掌舵后 A/D 或摇杆左右转向，船身与舵轮联动）、**船锚**（抛锚减速停船、起锚再航）。
+- 顶部新增航行 HUD：洋流方向、当前航速、最近小岛名称 / 距离 / 箭头、已靠岸 / 已抛锚状态；靠近固定小岛时按 F 靠岸（系泊、自动收帆抛锚），岛上按 F 启航。
+- 性能与兼容：近处岛屿完整模型、远处岛屿轻量 LOD + 215m 外自动隐藏，修复 Web 端 7 座以上岛屿时渲染对象过多导致 3D 画面整片不渲染的问题；金属材质下调金属度，不再映成亮蓝色。
+- 存档升级 v3（旧存档自动重开），`--selftest` 覆盖航行、张帆、抛锚、转向、靠岸、采摘、启航全流程。
 
 ## v2.1.0 写实贴图画质大改（对齐旧版写实 Raft 观感）
 

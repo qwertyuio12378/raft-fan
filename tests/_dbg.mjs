@@ -1,0 +1,15 @@
+import { chromium } from 'playwright-core';
+import http from 'http'; import fs from 'fs'; import path from 'path';
+const root='/home/user/Doubao/chats/38462458997989634/raft-fan/godot';
+const srv=http.createServer((q,r)=>{let p=path.join(root,decodeURIComponent(q.url.split('?')[0]));if(fs.existsSync(p)&&fs.statSync(p).isDirectory())p=path.join(p,'index.html');if(!fs.existsSync(p)){r.writeHead(404);r.end();return;}const ext=path.extname(p);const mt={'.html':'text/html','.js':'application/javascript','.wasm':'application/wasm','.pck':'application/octet-stream','.png':'image/png'}[ext]||'application/octet-stream';r.writeHead(200,{'Content-Type':mt});fs.createReadStream(p).pipe(r);});
+await new Promise(r=>srv.listen(8765,r));
+const b=await chromium.launch({executablePath:'/usr/local/bin/chromium',headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--disable-dev-shm-usage','--hide-scrollbars']});
+const pg=await b.newPage({viewport:{width:1280,height:720}});
+pg.on('console',m=>console.log('['+m.type()+']',m.text().slice(0,300)));
+pg.on('pageerror',e=>console.log('[pageerror]',e.message.slice(0,300)));
+await pg.goto('http://127.0.0.1:8765/',{waitUntil:'load',timeout:60000});
+await pg.waitForTimeout(9000);
+await pg.mouse.click(640,352);
+await pg.waitForTimeout(45000);
+await pg.screenshot({path:'/tmp/dbg.png'});
+await b.close(); srv.close();

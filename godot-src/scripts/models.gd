@@ -84,7 +84,7 @@ static func M_WOODLT(k := 1.0) -> StandardMaterial3D:
 static func M_ROPE() -> StandardMaterial3D:
 	return tmat("bark", Color(0.95, 0.82, 0.6), 0.92, 0.0, Vector3(2, 2, 2))
 static func M_METAL() -> StandardMaterial3D:
-	return tmat("metal", Color(0.56, 0.6, 0.64), 0.46, 0.7)
+	return tmat("metal", Color(0.34, 0.35, 0.37), 0.62, 0.22)
 static func M_STONE(k := 1.0) -> StandardMaterial3D:
 	return tmat("rock", Color(0.95 * k, 0.93 * k, 0.9 * k), 0.95)
 static func M_SAND() -> StandardMaterial3D:
@@ -406,33 +406,35 @@ static func make_shark() -> Node3D:
 	return g
 
 # ---------------------------------------------------------------- 岛屿
-static func make_island(seed_v := 5) -> Node3D:
+static func make_island(seed_v := 5, lod := 0) -> Node3D:
 	var g := Node3D.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v
 	cyl(g, 5.0, 7.0, 1.4, Vector3(0, -0.35, 0), Color.WHITE, Vector3.ZERO, 30, 0.0, 0.96, M_SAND())
 	cyl(g, 3.4, 5.0, 0.5, Vector3(0, 0.42, 0), Color.WHITE, Vector3.ZERO, 28, 0.0, 0.96, tmat("sand", Color(0.93, 0.87, 0.76), 0.96, 0.0, Vector3(2.4, 2.4, 2.4)))
 	cyl(g, 2.2, 3.4, 0.35, Vector3(0, 0.72, 0), Color.WHITE, Vector3.ZERO, 26, 0.0, 0.96, tmat("ground", Color(0.84, 0.9, 0.68), 0.95, 0.0, Vector3(2.2, 2.2, 2.2)))
-	# 棕榈树
+	# 棕榈树（lod 0 = 近处完整，lod 1 = 远处轻量）
 	var palm_pos := [Vector3(-1.3, 0, -0.8), Vector3(0.9, 0, -1.4), Vector3(1.6, 0, 0.6), Vector3(-0.4, 0, 1.2)]
 	var bark := M_BARK()
 	var leafmat := M_LEAF()
-	for pi in palm_pos.size():
+	var n_palm: int = 4 if lod == 0 else 2
+	var n_seg: int = 5 if lod == 0 else 3
+	var n_main: int = 7 if lod == 0 else 5
+	var n_sec: int = 5 if lod == 0 else 3
+	for pi in n_palm:
 		var base: Vector3 = palm_pos[pi]
 		var h := 3.4 + rng.randf() * 1.0
 		var lean := Vector3((rng.randf() - 0.5) * 0.24, 0, (rng.randf() - 0.5) * 0.24)
-		for i in 6:
-			var t := float(i) / 6.0
+		for i in n_seg:
+			var t := float(i) / float(n_seg)
 			var c := base + Vector3(lean.x * h * t * t, 0.88 + h * t, lean.z * h * t * t)
-			cyl(g, 0.125 - t * 0.05, 0.16 - t * 0.05, h / 6.0 + 0.1, c, Color.WHITE, Vector3(lean.z * 0.5, 0, -lean.x * 0.5), 9, 0.0, 0.9, bark)
+			cyl(g, 0.125 - t * 0.05, 0.16 - t * 0.05, h / float(n_seg) + 0.14, c, Color.WHITE, Vector3(lean.z * 0.5, 0, -lean.x * 0.5), 8, 0.0, 0.9, bark)
 		var top := base + Vector3(lean.x * h, 0.88 + h, lean.z * h)
 		# 椰果
-		for ci in 3:
-			var ca := float(ci) / 3.0 * TAU + 0.4
-			sph(g, 0.12, top + Vector3(cos(ca) * 0.16, -0.12, sin(ca) * 0.16), Color(0.36, 0.25, 0.12), Vector3(1, 1.1, 1), 0.8, 8)
+		sph(g, 0.12, top + Vector3(0.1, -0.12, 0.08), Color(0.36, 0.25, 0.12), Vector3(1, 1.1, 1), 0.8, 6)
 		# 棕榈叶：每片叶由一个绕树顶的轴 + 倾斜的叶片面组成，叶尖下垂
-		for li in 9:
-			var a := float(li) / 9.0 * TAU + rng.randf() * 0.3
+		for li in n_main:
+			var a := float(li) / float(n_main) * TAU + rng.randf() * 0.3
 			var pivot := Node3D.new()
 			pivot.position = top
 			pivot.rotation.y = a
@@ -440,17 +442,26 @@ static func make_island(seed_v := 5) -> Node3D:
 			var droop := 0.55 + rng.randf() * 0.45
 			var lf := plane(pivot, Vector2(0.62, 2.35), Vector3(0, 0.02, 1.02), Color.WHITE, Vector3(droop, 0, 0), true, 1.0, leafmat)
 			lf.name = "leaf"
-			var lf2 := plane(pivot, Vector2(0.5, 1.6), Vector3(0.12, 0.5, 0.5), Color.WHITE, Vector3(droop - 1.15, 0.5, 0.2), true, 1.0, leafmat)
+		for li in n_sec:
+			var a := float(li) / float(n_sec) * TAU + 0.6 + rng.randf() * 0.3
+			var pivot := Node3D.new()
+			pivot.position = top
+			pivot.rotation.y = a
+			g.add_child(pivot)
+			var droop := 0.4 + rng.randf() * 0.4
+			var lf2 := plane(pivot, Vector2(0.5, 1.6), Vector3(0.0, 0.42, 0.52), Color.WHITE, Vector3(droop, 0, 0), true, 1.0, leafmat)
 			lf2.name = "leaf"
 	# 岩石 / 灌木
-	for i in 5:
+	var n_rock: int = 3 if lod == 0 else 1
+	var n_bush: int = 3 if lod == 0 else 0
+	for i in n_rock:
 		var a := rng.randf() * TAU
 		var r := 2.6 + rng.randf() * 2.0
-		sph(g, 0.35 + rng.randf() * 0.35, Vector3(cos(a) * r, 0.45, sin(a) * r), Color.WHITE, Vector3(1.2, 0.8, 1.0), 0.95, 8, M_STONE(0.8 + rng.randf() * 0.3))
-	for i in 6:
+		sph(g, 0.35 + rng.randf() * 0.35, Vector3(cos(a) * r, 0.45, sin(a) * r), Color.WHITE, Vector3(1.2, 0.8, 1.0), 0.95, 7, M_STONE(0.8 + rng.randf() * 0.3))
+	for i in n_bush:
 		var a := rng.randf() * TAU
 		var r := 1.2 + rng.randf() * 1.6
-		sph(g, 0.35, Vector3(cos(a) * r, 1.0, sin(a) * r), Color.WHITE, Vector3(1.1, 0.7, 1.1), 0.9, 8, tmat("ground", Color(0.5, 0.72, 0.4), 0.92, 0.0, Vector3(1.6, 1.6, 1.6)))
+		sph(g, 0.35, Vector3(cos(a) * r, 1.0, sin(a) * r), Color.WHITE, Vector3(1.1, 0.7, 1.1), 0.9, 7, tmat("ground", Color(0.5, 0.72, 0.4), 0.92, 0.0, Vector3(1.6, 1.6, 1.6)))
 	return g
 
 # ---------------------------------------------------------------- 第一人称手持工具
@@ -487,4 +498,112 @@ static func make_hand_tool(tool: String) -> Node3D:
 			box(g, Vector3(0.06, 0.19, 0.19), Vector3(-0.17, 0.58, 0), Color.WHITE, Vector3.ZERO, 0.8, 0.38, metal)
 			box(g, Vector3(0.06, 0.19, 0.19), Vector3(0.17, 0.58, 0), Color.WHITE, Vector3.ZERO, 0.8, 0.38, metal)
 			cyl(g, 0.05, 0.05, 0.1, Vector3(0, 0.0, 0), Color.WHITE, Vector3.ZERO, 12, 0.0, 0.9, rope)
+	return g
+
+# ---------------------------------------------------------------- 航海部件（船帆 / 船舵 / 船锚）
+static func make_sail() -> Node3D:
+	var g := Node3D.new()
+	var wood := M_WOODDK()
+	var wood_lt := M_WOODLT()
+	var rope := M_ROPE()
+	var metal := M_METAL()
+	# 底座 + 桅杆（贴图木纹）
+	box(g, Vector3(0.52, 0.08, 0.52), Vector3(0, 0.04, 0), Color.WHITE, Vector3.ZERO, 0.0, 0.85, M_WOOD())
+	cyl(g, 0.055, 0.075, 3.3, Vector3(0, 1.68, 0), Color.WHITE, Vector3.ZERO, 12, 0.0, 0.82, wood_lt)
+	cyl(g, 0.09, 0.09, 0.1, Vector3(0, 0.18, 0), Color.WHITE, Vector3.ZERO, 12, 0.0, 0.9, rope)
+	cyl(g, 0.085, 0.085, 0.08, Vector3(0, 0.34, 0), Color.WHITE, Vector3.ZERO, 12, 0.0, 0.9, rope)
+	# 横桁
+	cyl(g, 0.04, 0.04, 1.9, Vector3(0, 2.95, 0.02), Color.WHITE, Vector3(0, 0, PI * 0.5), 10, 0.0, 0.82, wood)
+	cyl(g, 0.04, 0.04, 1.5, Vector3(0, 1.35, 0.02), Color.WHITE, Vector3(0, 0, PI * 0.5), 10, 0.0, 0.82, wood)
+	# 顶球与拉索
+	sph(g, 0.09, Vector3(0, 3.38, 0), Color.WHITE, Vector3.ONE, 0.0, 12, wood_lt)
+	cyl(g, 0.012, 0.012, 2.6, Vector3(0.5, 1.6, 0.42), Color(0.82, 0.76, 0.62), Vector3(0.55, 0, -0.35), 6, 0.0, 0.95)
+	cyl(g, 0.012, 0.012, 2.6, Vector3(-0.5, 1.6, 0.42), Color(0.82, 0.76, 0.62), Vector3(0.55, 0, 0.35), 6, 0.0, 0.95)
+	# 帆布（张开的帆）
+	var cloth := Node3D.new()
+	cloth.name = "Cloth"
+	var cmat := mat(Color(0.93, 0.87, 0.72), 0.94, 0.0, Color(0, 0, 0), 1.0, true)
+	box(cloth, Vector3(1.72, 1.5, 0.03), Vector3(0, 2.15, 0.1), Color(0.93, 0.87, 0.72), Vector3.ZERO, 0.0, 0.94, cmat)
+	# 帆面横条纹与边缘补丁
+	box(cloth, Vector3(1.74, 0.07, 0.045), Vector3(0, 2.78, 0.1), Color(0.72, 0.44, 0.3), Vector3.ZERO, 0.0, 0.92)
+	box(cloth, Vector3(1.74, 0.07, 0.045), Vector3(0, 1.52, 0.1), Color(0.72, 0.44, 0.3), Vector3.ZERO, 0.0, 0.92)
+	box(cloth, Vector3(0.36, 0.36, 0.05), Vector3(0.42, 2.15, 0.12), Color(0.82, 0.74, 0.58), Vector3(0.0, 0.0, 0.1), 0.0, 0.95)
+	cloth.visible = false
+	g.add_child(cloth)
+	# 收起时的卷帆
+	var roll := box(g, Vector3(1.7, 0.2, 0.14), Vector3(0, 2.95, 0.09), Color(0.9, 0.84, 0.7), Vector3.ZERO, 0.0, 0.94)
+	roll.name = "Roll"
+	return g
+
+static func make_wheel() -> Node3D:
+	var g := Node3D.new()
+	var wood := M_WOODDK()
+	var wood_lt := M_WOODLT()
+	var rope := M_ROPE()
+	var metal := M_METAL()
+	# 立柱底座
+	box(g, Vector3(0.42, 0.1, 0.42), Vector3(0, 0.05, 0), Color.WHITE, Vector3.ZERO, 0.0, 0.85, M_WOOD())
+	box(g, Vector3(0.14, 0.85, 0.14), Vector3(0, 0.52, 0.0), Color.WHITE, Vector3.ZERO, 0.0, 0.85, wood_lt)
+	cyl(g, 0.06, 0.06, 0.12, Vector3(0, 0.94, 0.0), Color.WHITE, Vector3.ZERO, 12, 0.0, 0.9, rope)
+	# 舵轮（绕 z 轴旋转的轮盘）
+	var wheel := Node3D.new()
+	wheel.name = "Wheel"
+	wheel.position = Vector3(0, 1.06, 0.12)
+	wheel.scale = Vector3(0.82, 0.82, 0.82)
+	var rim := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.27
+	tm.outer_radius = 0.33
+	tm.rings = 24
+	tm.ring_segments = 10
+	tm.material = wood
+	rim.mesh = tm
+	wheel.add_child(rim)
+	for i in 4:
+		box(wheel, Vector3(0.06, 0.62, 0.06), Vector3.ZERO, Color.WHITE, Vector3(0, 0, i * PI / 4.0), 0.0, 0.85, wood_lt)
+	cyl(wheel, 0.09, 0.09, 0.12, Vector3.ZERO, Color.WHITE, Vector3(PI * 0.5, 0, 0), 12, 0.7, 0.4, metal)
+	# 轮辐握把（小木柱头）
+	for i in 8:
+		var a: float = i * PI / 4.0
+		cyl(wheel, 0.035, 0.035, 0.09, Vector3(cos(a) * 0.35, sin(a) * 0.35, 0), Color.WHITE, Vector3(PI * 0.5, 0, 0), 8, 0.0, 0.85, wood_lt)
+	g.add_child(wheel)
+	return g
+
+static func make_anchor() -> Node3D:
+	var g := Node3D.new()
+	var wood := M_WOODDK()
+	var rope := M_ROPE()
+	var metal := M_METAL()
+	# 固定底座（绑绳的木桩）
+	box(g, Vector3(0.36, 0.12, 0.36), Vector3(0, 0.06, 0), Color.WHITE, Vector3.ZERO, 0.0, 0.85, M_WOOD())
+	cyl(g, 0.075, 0.09, 0.55, Vector3(0, 0.32, 0), Color.WHITE, Vector3.ZERO, 12, 0.0, 0.85, wood)
+	cyl(g, 0.095, 0.095, 0.09, Vector3(0, 0.5, 0), Color.WHITE, Vector3.ZERO, 12, 0.0, 0.9, rope)
+	# 锚（可升降：抛锚时下沉入水，起锚时挂在桩侧）
+	var anchor := Node3D.new()
+	anchor.name = "Anchor"
+	anchor.position = Vector3(0, 0.82, 0.16)
+	anchor.rotation = Vector3(0.25, 0, 0)
+	# 锚杆
+	cyl(anchor, 0.035, 0.035, 0.78, Vector3(0, -0.2, 0), Color.WHITE, Vector3.ZERO, 10, 0.7, 0.42, metal)
+	# 顶部吊环
+	var ring := MeshInstance3D.new()
+	var rm := TorusMesh.new()
+	rm.inner_radius = 0.055
+	rm.outer_radius = 0.085
+	rm.rings = 14
+	rm.ring_segments = 8
+	rm.material = metal
+	ring.mesh = rm
+	ring.position = Vector3(0, 0.24, 0)
+	anchor.add_child(ring)
+	# 横杆
+	box(anchor, Vector3(0.42, 0.05, 0.05), Vector3(0, 0.02, 0), Color.WHITE, Vector3.ZERO, 0.7, 0.42, metal)
+	# 两侧弯爪
+	box(anchor, Vector3(0.07, 0.34, 0.07), Vector3(-0.2, -0.46, 0), Color.WHITE, Vector3(0, 0, 0.55), 0.7, 0.42, metal)
+	box(anchor, Vector3(0.07, 0.34, 0.07), Vector3(0.2, -0.46, 0), Color.WHITE, Vector3(0, 0, -0.55), 0.7, 0.42, metal)
+	box(anchor, Vector3(0.16, 0.07, 0.06), Vector3(-0.33, -0.6, 0), Color.WHITE, Vector3(0, 0, -0.5), 0.7, 0.42, metal)
+	box(anchor, Vector3(0.16, 0.07, 0.06), Vector3(0.33, -0.6, 0), Color.WHITE, Vector3(0, 0, 0.5), 0.7, 0.42, metal)
+	g.add_child(anchor)
+	# 锚绳
+	cyl(g, 0.018, 0.018, 0.9, Vector3(0.02, 0.5, 0.08), Color(0.82, 0.76, 0.62), Vector3(0.2, 0, 0.05), 6, 0.0, 0.95)
 	return g
