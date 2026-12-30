@@ -4,8 +4,12 @@
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - 在线试玩：https://qwertyuio12378.github.io/raft-fan/
-- Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.5.0.apk
-- 版本：v1.5.0（versionCode 7，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线）
+- Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.5.1.apk
+- 版本：v1.5.1（versionCode 8，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线）
+
+## v1.5.1 快捷栏只显示已有工具
+
+- 快捷栏改为按持有顺序排列：只显示已拥有的工具（初始为钩爪、建造锤），未获得的鱼竿/木矛不再显示灰色锁定图标，其余格子为空槽；制作出鱼竿/木矛后自动补进后续格位，数字键 1~4 对应当前快捷栏格子。
 
 ## v1.5.0 建筑细节重做 + Raft 官方 10 格快捷栏 + 画质再提升
 
@@ -79,7 +83,7 @@
 
 ```
 index.html              单文件成品（游戏本体，已内联 Three.js 与全部代码）
-raft-fan-v1.5.0.apk     Android 安装包（WebView 离线壳 + 同一份 index.html）
+raft-fan-v1.5.1.apk     Android 安装包（WebView 离线壳 + 同一份 index.html）
 src/                    源码（config / textures / world / models / fx / audio / game / ui / main）
 build.mjs               esbuild 打包并内联为单文件 index.html
 android/                Android 壳工程（MainActivity.java、资源、图标、build_apk.sh）
@@ -91,5 +95,5 @@ tests/                  Playwright 无头自动化测试与截图脚本
 ```bash
 npm install          # three / esbuild / playwright-core
 node build.mjs       # 生成 index.html
-bash android/build_apk.sh   # 生成 raft-fan-v1.5.0.apk（需要 Android SDK 34 build-tools 与 JDK 17）
+bash android/build_apk.sh   # 生成 raft-fan-v1.5.1.apk（需要 Android SDK 34 build-tools 与 JDK 17）
 ```

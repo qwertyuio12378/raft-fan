@@ -85,7 +85,7 @@ export class UI {
 
     if (this.isTouch) document.body.classList.add('touch');
 
-    this.buildHotbar();
+    this.buildHotbar(this.game);
     this.buildBuildCards();
     this.bind();
     this.syncQuality(this.opts.getQuality());
@@ -93,18 +93,23 @@ export class UI {
   }
 
   // ------------------------------------------------------------ 构建固定 DOM
-  buildHotbar() {
+  buildHotbar(g) {
     this.slots = {};
-    // 仿 Raft 官方快捷栏：10 格木框米色方格（前 4 格为工具槽，其余为空槽）
+    // 仿 Raft 官方快捷栏：10 格木框米色方格；只显示已拥有的工具，没有的格子就是空槽（不显示灰图标）
+    const owned = TOOLS.filter((t) => {
+      if (t.id === 'rod') return !!g.tools.rod;
+      if (t.id === 'spear') return !!g.tools.spear;
+      return true;
+    });
+    this.ownedTools = owned;
     const slotHTML = [];
     for (let i = 0; i < 10; i++) {
-      const t = TOOLS[i];
+      const t = owned[i];
       if (!t) { slotHTML.push('<div class="slot empty" aria-hidden="true"></div>'); continue; }
-      slotHTML.push(`<button class="slot" data-tool="${t.id}">
+      slotHTML.push(`<button class="slot${g.tool === t.id ? ' sel' : ''}" data-tool="${t.id}">
         ${icon(t.icon)}
         <span class="k">${i + 1}</span>
         <span class="nm">${t.name}</span>
-        <span class="lock hidden">${icon('lock')}</span>
       </button>`);
     }
     this.el.hotbar.innerHTML = slotHTML.join('');
@@ -347,10 +352,10 @@ export class UI {
     else if (k === 'KeyE') { this.audio.init(); g.interact(); }
     else if (k === 'KeyF') { this.audio.init(); g.toggleDock(); }
     else if (k === 'KeyB' || k === 'Tab') { this.audio.play('click'); this.openCraft(); e.preventDefault(); }
-    else if (k === 'Digit1') g.setTool('hook');
-    else if (k === 'Digit2') g.setTool('rod');
-    else if (k === 'Digit3') g.setTool('spear');
-    else if (k === 'Digit4') g.setTool('hammer');
+    else if (k.startsWith('Digit')) {
+      const t = this.ownedTools && this.ownedTools[+k.slice(5) - 1];
+      if (t) g.setTool(t.id);
+    }
   }
 
   onKeyUp(e) {
@@ -758,17 +763,11 @@ export class UI {
       this.el.dockBtn.classList.toggle('hidden', !dp);
       if (dp) this.el.dockBtn.innerHTML = `${dp}${this.isTouch ? '' : ' <b>F</b>'}`;
     }
-    // 快捷栏
-    const sig = `${g.tool}|${g.tools.rod}|${g.tools.spear}`;
+    // 快捷栏（只显示已拥有的工具；获得新工具后重新排格）
+    const sig = `${g.tool}|${g.tools.rod ? 1 : 0}${g.tools.spear ? 1 : 0}`;
     if (L.hotsig !== sig) {
       L.hotsig = sig;
-      for (const t of TOOLS) {
-        const b = this.slots[t.id];
-        b.classList.toggle('sel', g.tool === t.id);
-        const locked = (t.id === 'rod' && !g.tools.rod) || (t.id === 'spear' && !g.tools.spear);
-        b.classList.toggle('locked', locked);
-        b.querySelector('.lock').classList.toggle('hidden', !locked);
-      }
+      this.buildHotbar(g);
     }
     // 建造菜单（选择模式：居中 Raft 面板+Γ 形页签；放置模式：快捷栏上方紧凑条）
     const showBuild = hammerMenu;
