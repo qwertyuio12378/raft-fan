@@ -893,7 +893,7 @@ func _refresh_structure_visual(tile: Dictionary) -> void:
 		w.visible = lvl > 0.02
 		var sy: float = maxf(0.02, lvl)
 		w.scale = Vector3(1.0, sy, 1.0)
-		w.position = Vector3(0.0, 0.15 + 0.3 * lvl, 0.0)
+		w.position = (w.get_meta("base_pos", Vector3(0.0, 0.15, 0.0)) as Vector3) + Vector3(0.0, 0.15 * lvl, 0.0)
 		var running: bool = st.fuel > 0.0 and st.ready < 4
 		st.ember.visible = running
 	elif st.type == "grill":

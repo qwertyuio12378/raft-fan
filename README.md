@@ -1,12 +1,23 @@
 # 浮筏余生 · Raft 同人自制版
 
-一款原创素材的 3D 海上木筏生存小游戏（Raft 同人，非官方）。
+一款仿 Raft 的 3D 海上木筏生存小游戏（Raft 同人，非官方；v2.3.4 起部分树木/石块/动物/净水器/船帆模型取自参考包 data.zip 的 Raft 原版网格）。
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - Godot 4 重制版在线试玩（Web）：https://qwertyuio12378.github.io/raft-fan/godot/
-- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.3.3.apk
+- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.3.4.apk
 - 旧版 three.js 网页版：https://qwertyuio12378.github.io/raft-fan/ ｜ 旧版 APK：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.5.1.apk
-- 版本：**v2.3.3（Godot 4.3 开源引擎重制 · 写实海面重写版）**，versionCode 17，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+- 版本：**v2.3.4（Godot 4.3 开源引擎重制 · Raft 原版模型接入版）**，versionCode 18，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+
+## v2.3.4 其余美术也换成 Raft 原版模型（data.zip 解包的内联网格）
+
+- 从 data.zip 的 `data.unity3d` 解出 Unity 资产：Raft 本体 1054 张贴图 / 922 个网格中，绝大多数像素与顶点数据放在 .resS 流数据里，而这个 zip 被截断（只含首个条目的 5.5%），只能取到**内联在 .assets 里的 56 个网格（顶点数据内联）和 37 张贴图**。于是把能取到的 Raft 原版网格全部用上（UnityPy 导出 glTF → Godot 导入，按面材质分 primitive 覆盖原版材质）：
+  - **树**：`PineTree_Small1`（LOD0/LOD1）与 `BirchTree_Small1`（LOD0/LOD1）——按半径/法线自动分树皮与树叶两个材质槽（树皮 `bark` 贴图，树叶 `ground` 贴图染深绿，双面渲染）；小岛近处用 LOD0 四棵、远处用 LOD1 两棵。
+  - **石块**：`SmallBoulder1`（每岛 3 块 / 远处 1 块，`rock` 贴图）。
+  - **动物**：`Chicken` / `Goat` / `Llama` 三选一随机放在近岛草地上（每岛按种子确定）。
+  - **电动净水器**：`ElectricPurifier` 原版模型（含水箱/软管/机身）替换原来的程序化方块，接水玻璃罐与水位、黄色运行指示灯保留并重新对齐到模型出水口。
+  - **船帆**：`Sail_Sail` 拆出帆布（`sail_cloth`，升帆时显示）与木架桅杆横桁（`sail_frame`，原木贴图）两件，帆收起时只显示卷起的帆卷（`Roll`）。
+- 取不到的 Raft 原版资产（数据在缺失的 94% 里）：棕榈树 `Palmtree4`、地板/墙/屋顶等建筑块 `Foundation`/`Block_*`、鲨鱼 `SharkLow.001`、钩爪 `Hook_Scrap`、木矛 `WoodSpear.L`、锚 `Anchor`、舵轮 `SteeringWheel`、篝火、椰子、以及 1017 张物品/UI 贴图。
+- `--selftest` 通过。
 
 ## v2.3.3 海面重写：照 Raft 本体的 Ultimate Water 思路做（Gerstner 谱波 + 浅滩 + 岸边浪花）
 
