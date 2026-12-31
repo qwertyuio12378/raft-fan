@@ -4,9 +4,16 @@
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - Godot 4 重制版在线试玩（Web）：https://qwertyuio12378.github.io/raft-fan/godot/
-- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.3.0.apk
+- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.3.1.apk
 - 旧版 three.js 网页版：https://qwertyuio12378.github.io/raft-fan/ ｜ 旧版 APK：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.5.1.apk
-- 版本：**v2.3.0（Godot 4.3 开源引擎重制 · 真实物理航行版）**，versionCode 14，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+- 版本：**v2.3.1（Godot 4.3 开源引擎重制 · 真实物理航行版）**，versionCode 15，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+
+## v2.3.1 可以下海游泳了
+
+- 拆除木筏边缘的“空气墙”：直接走出木筏边缘即落水，进入游泳状态（移动速度降到 2.3 m/s，眼睛贴着波面随浪起伏——用与物理/着色器同一条波高函数计算水面高度）。
+- 游到木筏或小岛边缘会自动爬上去，重新站回甲板/沙滩；HUD 提示「游泳中：游向木筏或小岛边缘即可爬上去」。
+- 相机仅在站在木筏上时叠加木筏浮沉（`_raft_heave`），在岛上/水里视野稳定不跟着船晃。
+- `--selftest` 通过（新增：木筏外可行走、落水状态判定、水面高度为波面、可爬回木筏）。
 
 ## v2.3.0 真实物理引擎航行：自由开船靠岛，不再由系统接管
 

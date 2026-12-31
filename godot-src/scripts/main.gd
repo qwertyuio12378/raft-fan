@@ -950,7 +950,8 @@ func _update_visual_only(dt: float) -> void:
 	var shake_v := Vector3.ZERO
 	if shake > 0.0:
 		shake_v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), 0) * shake * 0.08
-	camera.global_transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0)), ppos + shake_v + Vector3(0.0, _raft_heave, 0.0))
+	var cam_heave: float = _raft_heave if _on_raft(ppos.x, ppos.z) else 0.0
+	camera.global_transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0)), ppos + shake_v + Vector3(0.0, cam_heave, 0.0))
 	if hand_root:
 		hand_root.position = Vector3(0.64 + sin(hand_bob * 0.5) * 0.006, -0.56 + bob.y, -0.78)
 	# 鼠标捕获
@@ -990,7 +991,8 @@ func _update_playing(dt: float) -> void:
 		var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
 		var right := Vector3(cos(yaw), 0.0, -sin(yaw))
 		var dir := (fwd * -mv.y + right * mv.x)
-		_try_move(dir * 3.6 * dt)
+		var spd: float = 2.3 if _in_water() else 3.6
+		_try_move(dir * spd * dt)
 	# 高度（木筏甲板 / 小岛沙地）
 	var gy := _ground_height(ppos.x, ppos.z)
 	ppos.y = lerpf(ppos.y, gy + EYE_H, minf(1.0, dt * 12.0))
@@ -1037,8 +1039,8 @@ func _walkable(x: float, z: float) -> bool:
 			if dx * dx + dz * dz < 0.62 * 0.62:
 				return false
 		return true
-	# 小岛沙滩（物理位置决定，木筏开到/冲上岛坡旁边就能直接走上去）
-	return _island_hit(x, z) >= 0
+	# 木筏之外：小岛沙滩或大海，全部可去（走出木筏边缘即落水游泳）
+	return true
 
 func _island_walk_r(i: int) -> float:
 	return ISLAND_R * float(islands[i].scale) + 1.5
@@ -1064,7 +1066,14 @@ func _ground_height(x: float, z: float) -> float:
 		var d: float = Vector2(x - li.x, z - li.y).length()
 		var rr: float = _island_walk_r(ii)
 		return 0.28 + clampf((rr - d) * 0.13, 0.0, 0.6)
-	return DECK_Y + 12.0  # 悬空时保持原高度
+	# 海面：游泳浮在水面，眼睛贴着波面随浪起伏
+	var wp := _local_to_world(Vector2(x, z))
+	return wave_h(wp.x, wp.y, time) - 1.32
+
+func _in_water(x: float = 9999.0, z: float = 9999.0) -> bool:
+	var px: float = ppos.x if x > 9000.0 else x
+	var pz: float = ppos.z if z > 9000.0 else z
+	return not _on_raft(px, pz) and _island_hit(px, pz) < 0
 
 func _on_raft(x: float, z: float) -> bool:
 	var gx := int(floor((x + 1.0) / TILE + 0.5))
@@ -1728,7 +1737,9 @@ func _sync_ui() -> void:
 			else: pr = "点击「使用」抛竿钓鱼"
 		elif tool == "spear":
 			pr = "鲨鱼靠近时点击「使用」刺它" if shark_state != "none" else ""
-		if steer_mode:
+		if _in_water() and build_mode == null:
+			pr = "游泳中：游向木筏或小岛边缘即可爬上去"
+		elif steer_mode:
 			pr = "A/D 或摇杆左右 转向 · E 离开船舵"
 		elif build_mode == null and tool != "hammer":
 			var nt := _near_nav()
@@ -1754,7 +1765,8 @@ func _sync_ui() -> void:
 			var ip := _world_to_local(islands[bi].world)
 			var ib: int = posmod(int(round(atan2(ip.x, -ip.y) / (PI / 4.0))), 8)
 			nav_txt += "  ·  %s %dm %s" % [islands[bi].name, int(bd), dirs[ib]]
-		if not _on_raft(ppos.x, ppos.z): nav_txt += "  ·  在岛上"
+		if _in_water(): nav_txt += "  ·  游泳中"
+		elif not _on_raft(ppos.x, ppos.z): nav_txt += "  ·  在岛上"
 		elif anchor_down: nav_txt += "  ·  已抛锚"
 		elif sail_open: nav_txt += "  ·  扬帆"
 		ui.set_nav(nav_txt)
@@ -2025,6 +2037,17 @@ func _run_selftest() -> void:
 	ppos = Vector3(0.0, DECK_Y + EYE_H, 1.0)
 	sail_open = false; anchor_down = true
 	_reset_world()
+	# 11) 下海游泳 + 爬回木筏
+	_reset_world()
+	anchor_down = true
+	if not _walkable(0.0, 4.0): fails.append("swim off raft blocked")
+	ppos = Vector3(0.0, DECK_Y + EYE_H, 4.0)
+	if not _in_water(): fails.append("not in water")
+	var gy_w: float = _ground_height(0.0, 4.0)
+	if gy_w > 0.0: fails.append("water ground %.2f" % gy_w)
+	if _walkable(0.0, 1.0) == false: fails.append("climb back blocked")
+	ppos = Vector3(0.0, DECK_Y + EYE_H, 1.0)
+	anchor_down = false
 	print("SELFTEST ", "PASS" if fails.is_empty() else "FAIL " + str(fails))
 	await get_tree().process_frame
 	get_tree().quit(0 if fails.is_empty() else 1)
