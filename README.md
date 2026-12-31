@@ -4,9 +4,17 @@
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - Godot 4 重制版在线试玩（Web）：https://qwertyuio12378.github.io/raft-fan/godot/
-- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.3.2.apk
+- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.3.3.apk
 - 旧版 three.js 网页版：https://qwertyuio12378.github.io/raft-fan/ ｜ 旧版 APK：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.5.1.apk
-- 版本：**v2.3.2（Godot 4.3 开源引擎重制 · 真实物理航行版）**，versionCode 16，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+- 版本：**v2.3.3（Godot 4.3 开源引擎重制 · 写实海面重写版）**，versionCode 17，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+
+## v2.3.3 海面重写：照 Raft 本体的 Ultimate Water 思路做（Gerstner 谱波 + 浅滩 + 岸边浪花）
+
+- 参考包 `data.zip` 解出的 Raft/Unity 素材确认其海面是付费插件 **Ultimate Water**：FFT 谱波顶点 `_WAVES_FFT` + 平面反射 `_PLANAR_REFLECTIONS` + 折射 `_WATER_REFRACTION` + 泡沫叠加 `_WATER_OVERLAYS` + 投影网格 `_PROJECTION_GRID`。Godot 4.3 GL Compatibility/WebGL2 下不做真 FFT，改用同源的 **Gerstner 波谱**：4 组几何波（波长 34/21/14/9.5m，含水平位移与雅可比折叠泡沫因子）+ 6 组片元细波法线，ω=√(9.81k)，构建期展开成 GLSL 常量，物理浮力 `wave_h` 与着色器逐项同步。
+- 水面着色器：菲涅尔 + 程序化天空反射（顶/地平线双色 + 太阳光晕）、太阳高光三层（锐闪/光路/宽带）、浪峰次表面散射泛青、深海→中层→浅滩三色随浪高混合；3 层滚动法线贴图 + 2 层泡沫贴图（新生成 `water_normal.png` / `water_foam.png`，numpy FFT 合成，可平铺）。
+- 8 座小岛接入浅滩与岸边浪花：水面绕着各岛水线半径做 `shallow` 透明显浅（`u_lagoon` 青色）+ 两条随 u_time 摆动的岸线泡沫带，浅水处水面变透明可看到水下沙坡；水下仰视做斯涅尔窗颜色；远海 `haze` 渐变并到天际线（消除方形海面边界线）。
+- 调色按昼夜联动（`_ocean_set_time_colors`）：白天深海蓝 `#0a3a68` 级、浪峰中蓝、黄昏掺暖；对比 Raft 本体截图调了 5 轮。
+- `--selftest` 通过（浮力波高同步校验随 Gerstner 波更新）。
 
 ## v2.3.2 海面重做（不再是平涂亮青色）
 

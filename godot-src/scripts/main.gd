@@ -27,12 +27,32 @@ const ISLAND_DEFS := [
 	[Vector2(-96.0, -54.0), 0.95, "西侧岛"],
 ]
 
+# 海面波谱（与 Ultimate Water 同思路的谱海面：长涌浪 + 中浪 + 细碎短波，单位：米/度）
+# [波长 m, 振幅 m, 水平位移系数(陡度), 相对风向偏角 deg]
+const OCEAN_GEO_WAVES := [
+	[34.0, 0.135, 0.50, 0.0],
+	[21.0, 0.095, 0.55, 17.0],
+	[14.0, 0.072, 0.55, -23.0],
+	[9.5, 0.052, 0.55, 32.0],
+]
+# [波长 m, 振幅 m, 相对风向偏角 deg] —— 只参与片元法线（亚网格级细节）
+const OCEAN_FINE_WAVES := [
+	[6.8, 0.038, -37.0],
+	[4.6, 0.028, 50.0],
+	[3.2, 0.020, -54.0],
+	[2.3, 0.014, 64.0],
+	[1.6, 0.010, -67.0],
+	[1.15, 0.007, 78.0],
+]
+
 var ui
 var env: Environment
 var sky_mat: ProceduralSkyMaterial
 var sun: DirectionalLight3D
 var ocean_mat: ShaderMaterial
 var ocean_node: MeshInstance3D
+var _geo_waves := PackedFloat32Array()   # 6 floats/波：dx, dz, k, 振幅, 陡度q, 角频率
+var _fine_waves := PackedFloat32Array()  # 5 floats/波：dx, dz, k, 振幅, 角频率
 var camera: Camera3D
 var hand_root: Node3D
 var hand_model: Node3D
@@ -197,110 +217,240 @@ func _setup_environment() -> void:
 	sun.light_energy = 1.3
 	add_child(sun)
 
+func _ocean_init_waves() -> void:
+	_geo_waves.clear()
+	_fine_waves.clear()
+	var wind := WIND_DIR.normalized()
+	for d in OCEAN_GEO_WAVES:
+		var ang: float = deg_to_rad(float(d[3]))
+		var dx: float = wind.x * cos(ang) - wind.y * sin(ang)
+		var dz: float = wind.x * sin(ang) + wind.y * cos(ang)
+		var k: float = TAU / float(d[0])
+		_geo_waves.append_array(PackedFloat32Array([dx, dz, k, float(d[1]), float(d[2]), sqrt(9.81 * k)]))
+	for d in OCEAN_FINE_WAVES:
+		var ang2: float = deg_to_rad(float(d[2]))
+		var dx2: float = wind.x * cos(ang2) - wind.y * sin(ang2)
+		var dz2: float = wind.x * sin(ang2) + wind.y * cos(ang2)
+		var k2: float = TAU / float(d[0])
+		_fine_waves.append_array(PackedFloat32Array([dx2, dz2, k2, float(d[1]), sqrt(9.81 * k2)]))
+
+func _ocean_geo_glsl() -> String:
+	# 把 GDScript 里的同一组 Gerstner 波谱展开成顶点着色器代码（保证物理 wave_h 与画面完全同步）
+	var s := ""
+	for i in range(0, _geo_waves.size(), 6):
+		var dx: float = _geo_waves[i]
+		var dz: float = _geo_waves[i + 1]
+		var k: float = _geo_waves[i + 2]
+		var a: float = _geo_waves[i + 3]
+		var q: float = _geo_waves[i + 4]
+		var om: float = _geo_waves[i + 5]
+		s += "\tph = (%.5f * p.x + %.5f * p.y) * %.5f - %.5f * t;\n" % [dx, dz, k, om]
+		s += "\tsn = sin(ph); cs = cos(ph);\n"
+		s += "\tdisp += vec2(%.5f, %.5f) * (%.6f * cs);\n" % [dx, dz, q * a]
+		s += "\th += %.5f * sn;\n" % a
+		s += "\tsx += %.6f * cs; sz += %.6f * cs;\n" % [a * k * dx, a * k * dz]
+		s += "\tsxx += %.6f * sn; szz += %.6f * sn; sxz += %.6f * sn;\n" % [q * a * k * dx * dx, q * a * k * dz * dz, q * a * k * dx * dz]
+	return s
+
+func _ocean_fine_glsl() -> String:
+	# 亚网格级短波（只参与片元法线，给几何网格补上细碎波纹）
+	var s := ""
+	for i in range(0, _fine_waves.size(), 5):
+		var dx: float = _fine_waves[i]
+		var dz: float = _fine_waves[i + 1]
+		var k: float = _fine_waves[i + 2]
+		var a: float = _fine_waves[i + 3]
+		var om: float = _fine_waves[i + 4]
+		s += "\tds += vec2(%.5f, %.5f) * (%.6f * cos((%.5f * wp.x + %.5f * wp.y) * %.5f - %.5f * u_time));\n" % [dx, dz, a * k, dx, dz, k, om]
+	return s
+
 func _setup_ocean() -> void:
+	_ocean_init_waves()
 	var mesh := PlaneMesh.new()
 	mesh.size = Vector2(520, 520)
 	mesh.subdivide_width = 150
 	mesh.subdivide_depth = 150
 	var sh := Shader.new()
-	sh.code = """
-shader_type spatial;
-render_mode cull_disabled, unshaded;
-uniform vec3 u_deep : source_color = vec3(0.02, 0.10, 0.21);
-uniform vec3 u_mid : source_color = vec3(0.03, 0.27, 0.42);
-uniform vec3 u_shallow : source_color = vec3(0.09, 0.52, 0.58);
-uniform vec3 u_sky : source_color = vec3(0.62, 0.80, 0.92);
-uniform vec3 u_sky_top : source_color = vec3(0.20, 0.42, 0.74);
-uniform vec3 u_foam : source_color = vec3(0.93, 0.97, 1.0);
+	var code := """shader_type spatial;
+render_mode unshaded, cull_disabled, blend_mix, depth_draw_never, shadows_disabled;
+uniform vec3 u_deep : source_color = vec3(0.040, 0.220, 0.400);
+uniform vec3 u_mid : source_color = vec3(0.065, 0.310, 0.500);
+uniform vec3 u_lagoon : source_color = vec3(0.150, 0.520, 0.520);
+uniform vec3 u_sky_top : source_color = vec3(0.16, 0.38, 0.74);
+uniform vec3 u_sky_hor : source_color = vec3(0.56, 0.77, 0.91);
+uniform vec3 u_sun_col : source_color = vec3(1.0, 0.95, 0.85);
+uniform vec3 u_foam : source_color = vec3(0.95, 0.98, 1.0);
 uniform vec3 u_sun_dir = vec3(0.3, 0.6, -0.4);
 uniform vec2 u_off = vec2(0.0, 0.0);
 uniform float u_yaw = 0.0;
 uniform float u_time = 0.0;
-uniform sampler2D u_nrm : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform vec2 u_wind = vec2(0.27, -0.96);
+uniform sampler2D u_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D u_foamtex : filter_linear_mipmap, repeat_enable;
-varying vec3 wpos;
-varying float v_sx;
-varying float v_sz;
+uniform vec4 u_isl0 = vec4(0.0);
+uniform vec4 u_isl1 = vec4(0.0);
+uniform vec4 u_isl2 = vec4(0.0);
+uniform vec4 u_isl3 = vec4(0.0);
+uniform vec4 u_isl4 = vec4(0.0);
+uniform vec4 u_isl5 = vec4(0.0);
+uniform vec4 u_isl6 = vec4(0.0);
+uniform vec4 u_isl7 = vec4(0.0);
 
-float wh(vec2 p) {
-	float h = 0.0;
-	h += sin(dot(p, normalize(vec2(1.0, 0.35))) * 0.16 + u_time * 1.0) * 0.16;
-	h += sin(dot(p, normalize(vec2(-0.4, 1.0))) * 0.29 + u_time * 1.4) * 0.08;
-	h += sin(dot(p, normalize(vec2(0.7, -0.7))) * 0.55 + u_time * 1.9) * 0.045;
-	h += sin(dot(p, normalize(vec2(0.95, 0.15))) * 0.95 + u_time * 2.6) * 0.02;
-	return h;
-}
+varying vec3 wpos;
+varying vec3 wnrm;
+varying float v_foam;
 
 vec2 to_world_xz(vec2 l) {
 	float c = cos(u_yaw); float s = sin(u_yaw);
 	return vec2(l.x * c + l.y * s, -l.x * s + l.y * c) + u_off;
 }
+vec2 to_local_xz(vec2 d) {
+	float c = cos(u_yaw); float s = sin(u_yaw);
+	return vec2(d.x * c - d.y * s, d.x * s + d.y * c);
+}
 
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	vec2 wxz = to_world_xz(w.xz);
-	float h = wh(wxz);
-	v_sx = wh(wxz + vec2(0.9, 0.0)) - h;
-	v_sz = wh(wxz + vec2(0.0, 0.9)) - h;
+	vec2 p = to_world_xz(w.xz);
+	float t = u_time;
+	float ph = 0.0; float sn = 0.0; float cs = 0.0;
+	vec2 disp = vec2(0.0);
+	float h = 0.0;
+	float sx = 0.0; float sz = 0.0;
+	float sxx = 0.0; float szz = 0.0; float sxz = 0.0;
+//__GEO_WAVES__
+	vec2 ld = to_local_xz(disp);
+	VERTEX.x += ld.x;
+	VERTEX.z += ld.y;
 	VERTEX.y += h;
-	wpos = vec3(wxz.x, w.y + h, wxz.y);
+	vec2 wp = p + disp;
+	float jxx = 1.0 - sxx;
+	float jzz = 1.0 - szz;
+	float jac = jxx * jzz - sxz * sxz;
+	v_foam = clamp((0.93 - jac) * 6.0, 0.0, 1.0);
+	wnrm = normalize(vec3(-sz * sxz - jzz * sx, jxx * jzz - sxz * sxz, -sxz * sx - sz * jxx));
+	wpos = vec3(wp.x, w.y + h, wp.y);
+}
+
+vec3 sky_refl(vec3 r) {
+	float y = clamp(r.y, 0.0, 1.0);
+	vec3 c = mix(u_sky_top, u_sky_hor, pow(1.0 - y, 0.22));
+	float sd = max(dot(r, normalize(u_sun_dir)), 0.0);
+	c += u_sun_col * (pow(sd, 24.0) * 0.15 + pow(sd, 320.0) * 1.1 + smoothstep(0.9994, 0.9998, sd) * 5.0);
+	return c;
+}
+
+void isl_add(vec4 isl, vec2 p, inout float sh, inout float shore) {
+	float rw = isl.z;
+	float sc = isl.w;
+	if (rw <= 0.0) { return; }
+	vec2 dv = p - isl.xy;
+	float reach = rw + sc * 9.0;
+	if (dot(dv, dv) > reach * reach) { return; }
+	float d = length(dv);
+	sh = max(sh, 1.0 - smoothstep(rw + sc * 0.9, rw + sc * 4.5, d));
+	float n1 = texture(u_foamtex, p * 0.06 + vec2(u_time * 0.02, 0.0)).b;
+	float n2 = texture(u_foamtex, p * 0.14 - vec2(u_time * 0.03, u_time * 0.01)).r;
+	float wob = (n1 - 0.5) * 1.0 * sc + sin(u_time * 1.1 + d * 0.9) * 0.2 * sc;
+	float band = 1.0 - smoothstep(0.0, 0.7 * sc + 0.15, abs(d - rw - 0.15 * sc + wob));
+	float band2 = 1.0 - smoothstep(0.0, 0.4 * sc + 0.1, abs(d - rw - 1.4 * sc + wob * 0.6));
+	shore = max(shore, clamp(band * (0.55 + 0.65 * n2) + band2 * 0.5 * clamp(n2 * 1.4, 0.0, 1.0), 0.0, 1.0));
 }
 
 void fragment() {
-	vec2 wp = wpos.xz;
-	vec3 n1 = texture(u_nrm, wp * 0.030 + u_time * vec2(0.010, 0.004)).xyz * 2.0 - 1.0;
-	vec3 n2 = texture(u_nrm, wp * 0.085 - u_time * vec2(0.012, 0.008)).xyz * 2.0 - 1.0;
-	vec3 n3 = texture(u_nrm, wp * 0.21 + u_time * vec2(0.006, -0.010)).xyz * 2.0 - 1.0;
 	vec2 cw2 = to_world_xz(CAMERA_POSITION_WORLD.xz);
-	vec3 cam_w = vec3(cw2.x, CAMERA_POSITION_WORLD.y, cw2.y);
-	float dist = distance(cam_w, wpos);
-	float detail = clamp(1.0 - dist / 70.0, 0.0, 1.0);
-	vec3 gn = normalize(vec3(-v_sx * 1.25, 1.0, -v_sz * 1.25));
-	vec3 dn = vec3(n1.x * 0.20 + n2.x * 0.16 * detail + n3.x * 0.10 * detail, 0.0, n1.y * 0.20 + n2.y * 0.16 * detail + n3.y * 0.10 * detail);
-	vec3 wn = normalize(gn + dn);
-	vec3 vdir = normalize(cam_w - wpos);
-	float ndv = max(dot(wn, vdir), 0.0);
-	float fres = 0.02 + 0.72 * pow(1.0 - ndv, 5.0);
-	vec3 rdir = reflect(-vdir, wn);
-	float ry = clamp(rdir.y, 0.0, 1.0);
-	vec3 skyc = mix(u_sky, u_sky_top, pow(ry, 0.55));
-	float crest = clamp(wpos.y * 2.4 + 0.5, 0.0, 1.0);
-	vec3 body = mix(u_deep, u_mid, crest * crest);
-	vec3 sun3 = normalize(u_sun_dir);
-	float sss = pow(clamp(dot(vdir, -sun3) * 0.5 + 0.5, 0.0, 1.0), 3.0) * clamp(wpos.y * 5.0, 0.0, 1.0);
-	body += u_shallow * sss * 0.18;
-	float edge = clamp(1.0 - dist / 18.0, 0.0, 1.0) * 0.30;
-	body = mix(body, u_shallow, edge * (0.35 + 0.5 * crest));
-	vec3 col = mix(body, skyc, fres);
-	vec3 hv = normalize(sun3 + vdir);
-	float nh = max(dot(wn, hv), 0.0);
-	float glit = pow(nh, 900.0) * 6.0;
-	float halo = pow(nh, 60.0) * 0.35;
-	float sparkle = texture(u_foamtex, wp * 0.55 + u_time * vec2(0.05, 0.03)).g;
-	col += vec3(1.0, 0.96, 0.86) * (glit * (0.6 + sparkle * 1.2) + halo) * clamp(sun3.y * 2.0, 0.0, 1.0);
-	float fm = texture(u_foamtex, wp * 0.045 + u_time * vec2(0.006, 0.003)).r;
-	float fm2 = texture(u_foamtex, wp * 0.16 - u_time * vec2(0.010, 0.006)).r;
-	float cap = smoothstep(0.15, 0.27, wpos.y);
-	float foam = smoothstep(0.66, 0.92, fm * 0.7 + fm2 * 0.5) * cap;
-	foam += smoothstep(0.88, 0.98, fm2) * 0.12 * (0.3 + cap);
-	foam *= 1.0 - clamp(dist / 110.0, 0.0, 0.85);
-	col = mix(col, u_foam, clamp(foam * 0.75, 0.0, 1.0));
-	float dfade = smoothstep(140.0, 300.0, dist);
-	col = mix(col, u_sky, dfade);
-	ALBEDO = col;
+	vec3 camw = vec3(cw2.x, CAMERA_POSITION_WORLD.y, cw2.y);
+	vec2 wp = wpos.xz;
+	vec3 vdir = camw - wpos;
+	float dist = length(vdir);
+	vdir /= max(dist, 0.001);
+	if (!FRONT_FACING) {
+		// 从水下仰视：斯涅尔窗内透亮、窗外全内反射的深青色
+		float up = clamp(vdir.y, 0.0, 1.0);
+		float win = smoothstep(0.64, 0.82, up);
+		vec3 under = mix(u_deep * 1.2, mix(u_lagoon, u_sky_hor, 0.5), win);
+		ALBEDO = under;
+		ALPHA = 0.97;
+	} else {
+		vec3 sun3 = normalize(u_sun_dir);
+		float sunf = clamp(sun3.y * 3.2, 0.0, 1.0);
+		float det = 1.0 - smoothstep(26.0, 150.0, dist);
+		vec2 ds = vec2(0.0);
+//__FINE_WAVES__
+		ds *= det;
+		vec2 wd = normalize(u_wind);
+		vec3 t1 = texture(u_nrm, wp * 0.035 + wd * (u_time * 0.012)).xyz * 2.0 - 1.0;
+		vec3 t2 = texture(u_nrm, vec2(wp.x * 0.76 - wp.y * 0.64, wp.x * 0.64 + wp.y * 0.76) * 0.085 + vec2(u_time * 0.016, -u_time * 0.012)).xyz * 2.0 - 1.0;
+		vec3 t3 = texture(u_nrm, wp * 0.23 + vec2(-u_time * 0.02, u_time * 0.027)).xyz * 2.0 - 1.0;
+		vec2 dn = ds * 0.9 + t1.xy * 0.26 + t2.xy * 0.17 * det + t3.xy * 0.09 * det;
+		vec3 wn = normalize(vec3(wnrm.x + dn.x, wnrm.y, wnrm.z + dn.y));
+		float ndv = clamp(dot(wn, vdir), 0.0, 1.0);
+		float fres = clamp(0.02 + 0.98 * pow(1.0 - ndv, 5.0), 0.0, 0.92);
+		vec3 rdir = reflect(-vdir, wn);
+		rdir.y = max(rdir.y, 0.015);
+		vec3 refl = sky_refl(rdir);
+		float crest = clamp(wpos.y * 1.85 + 0.42, 0.0, 1.0);
+		vec3 body = mix(u_deep, u_mid, crest * crest);
+		float sss = pow(clamp(dot(vdir, -sun3) * 0.5 + 0.5, 0.0, 1.0), 3.0);
+		body += u_mid * (sss * crest * 0.55 * sunf);
+		float shallow = 0.0;
+		float shore = 0.0;
+		isl_add(u_isl0, wp, shallow, shore);
+		isl_add(u_isl1, wp, shallow, shore);
+		isl_add(u_isl2, wp, shallow, shore);
+		isl_add(u_isl3, wp, shallow, shore);
+		isl_add(u_isl4, wp, shallow, shore);
+		isl_add(u_isl5, wp, shallow, shore);
+		isl_add(u_isl6, wp, shallow, shore);
+		isl_add(u_isl7, wp, shallow, shore);
+		body = mix(body, u_lagoon, shallow * 0.88);
+		float f1 = texture(u_foamtex, wp * 0.05 + wd * (u_time * 0.010)).r;
+		float f2 = texture(u_foamtex, wp * 0.13 - wd.yx * (u_time * 0.016)).b;
+		float patch = smoothstep(0.52, 0.80, f1 * 0.85 + f2 * 0.22);
+		float cap = smoothstep(0.20, 0.33, wpos.y) * patch * (0.45 + 0.55 * v_foam);
+		cap += smoothstep(0.74, 0.93, f2) * 0.22 * smoothstep(0.10, 0.30, wpos.y);
+		float foam = clamp(max(cap, shore), 0.0, 1.0) * (1.0 - smoothstep(150.0, 320.0, dist));
+		vec3 col = mix(body, refl, fres);
+		vec3 hv = normalize(sun3 + vdir);
+		float nh = max(dot(wn, hv), 0.0);
+		float spark = texture(u_foamtex, wp * 0.40 + vec2(u_time * 0.09, u_time * 0.06)).g;
+		float spec = pow(nh, 1200.0) * 5.0 + pow(nh, 260.0) * 0.35 + pow(nh, 36.0) * 0.06;
+		col += u_sun_col * spec * sunf * (0.68 + spark * 0.6);
+		col = mix(col, u_foam, foam * 0.92);
+		float haze = smoothstep(50.0, 235.0, dist);
+		col = mix(col, u_sky_hor, haze);
+		float alpha = 1.0 - shallow * (0.62 - 0.5 * fres);
+		alpha = max(alpha, foam);
+		alpha = max(alpha, haze);
+		ALBEDO = col;
+		ALPHA = clamp(alpha, 0.0, 1.0);
+	}
 }
 """
+	code = code.replace("//__GEO_WAVES__", _ocean_geo_glsl())
+	code = code.replace("//__FINE_WAVES__", _ocean_fine_glsl())
+	sh.code = code
 	ocean_mat = ShaderMaterial.new()
 	ocean_mat.shader = sh
 	if ResourceLoader.exists("res://assets/tex/water_normal.png"):
 		ocean_mat.set_shader_parameter("u_nrm", load("res://assets/tex/water_normal.png"))
 	if ResourceLoader.exists("res://assets/tex/water_foam.png"):
 		ocean_mat.set_shader_parameter("u_foamtex", load("res://assets/tex/water_foam.png"))
+	ocean_mat.set_shader_parameter("u_wind", WIND_DIR.normalized())
+	for i in 8:
+		var isl := Vector4(0.0, 0.0, 0.0, 0.0)
+		if i < ISLAND_DEFS.size():
+			var wdef: Array = ISLAND_DEFS[i]
+			var wpos: Vector2 = wdef[0]
+			var sc: float = float(wdef[1])
+			isl = Vector4(wpos.x, wpos.y, 5.5 * sc, sc)
+		ocean_mat.set_shader_parameter("u_isl%d" % i, isl)
 	mesh.material = ocean_mat
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.name = "Ocean"
 	mi.extra_cull_margin = 4.0
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	ocean_node = mi
 
@@ -432,13 +582,45 @@ func _update_world_nodes() -> void:
 		ocean_mat.set_shader_parameter("u_time", time)
 
 # ============================================================ 真实物理：木筏刚体
+func _wave_disp(px: float, pz: float, t: float) -> Vector2:
+	var dx := 0.0
+	var dz := 0.0
+	var i := 0
+	var n: int = _geo_waves.size()
+	while i < n:
+		var wx: float = _geo_waves[i]
+		var wz: float = _geo_waves[i + 1]
+		var k: float = _geo_waves[i + 2]
+		var a: float = _geo_waves[i + 3]
+		var q: float = _geo_waves[i + 4]
+		var om: float = _geo_waves[i + 5]
+		var c: float = cos((wx * px + wz * pz) * k - om * t) * q * a
+		dx += wx * c
+		dz += wz * c
+		i += 6
+	return Vector2(dx, dz)
+
 func wave_h(x: float, z: float, t: float) -> float:
-	# 与海面着色器 wh() 完全一致的波高函数（世界坐标）
+	# Gerstner 波（与海面着色器同一组波谱、同一公式）：先反解水平位移，再累加竖直位移
+	if _geo_waves.is_empty():
+		_ocean_init_waves()
+	var px := x
+	var pz := z
+	for _it in 2:
+		var d: Vector2 = _wave_disp(px, pz, t)
+		px = x - d.x
+		pz = z - d.y
 	var h := 0.0
-	h += sin((x * 0.943858 + z * 0.330350) * 0.16 + t * 1.0) * 0.16
-	h += sin((x * -0.371391 + z * 0.928477) * 0.29 + t * 1.4) * 0.08
-	h += sin((x * 0.707107 + z * -0.707107) * 0.55 + t * 1.9) * 0.045
-	h += sin((x * 0.987479 + z * 0.155930) * 0.95 + t *2.6) * 0.02
+	var i := 0
+	var n: int = _geo_waves.size()
+	while i < n:
+		var wx: float = _geo_waves[i]
+		var wz: float = _geo_waves[i + 1]
+		var k: float = _geo_waves[i + 2]
+		var a: float = _geo_waves[i + 3]
+		var om: float = _geo_waves[i + 5]
+		h += sin((wx * px + wz * pz) * k - om * t) * a
+		i += 6
 	return h
 
 func _setup_raft_physics() -> void:
@@ -593,14 +775,29 @@ func _update_sun(dt: float) -> void:
 	env.ambient_light_energy = lerpf(0.2, 0.7, day_f)
 	env.ambient_light_color = Color(0.3, 0.38, 0.55).lerp(Color(0.78, 0.84, 0.95), day_f).lerp(Color(0.95, 0.62, 0.45), dusk * 0.5)
 	sun.light_energy = 0.06 + 1.22 * pow(smoothstep(-0.02, 0.3, elev), 0.75)
-	sun.light_color = Color(1.0, 0.95, 0.85).lerp(Color(1.0, 0.62, 0.35), dusk * 0.7)
+	var sun_col := Color(1.0, 0.95, 0.85).lerp(Color(1.0, 0.62, 0.35), dusk * 0.7)
+	sun.light_color = sun_col
 	var _c := cos(raft_yaw); var _s := sin(raft_yaw)
 	var sun_local := Vector3(sun_dir.x * _c - sun_dir.z * _s, sun_dir.y, sun_dir.x * _s + sun_dir.z * _c)
 	sun.look_at_from_position(sun_local * 60.0, Vector3.ZERO, Vector3.UP)
-	ocean_mat.set_shader_parameter("u_sky", hor)
-	ocean_mat.set_shader_parameter("u_sun_dir", sun_dir)
-	ocean_mat.set_shader_parameter("u_deep", Color(0.03, 0.27, 0.48) * lerpf(0.22, 1.0, day_f))
-	ocean_mat.set_shader_parameter("u_shallow", Color(0.05, 0.54, 0.68) * lerpf(0.2, 1.0, day_f))
+	if ocean_mat:
+		ocean_mat.set_shader_parameter("u_sky_hor", hor)
+		ocean_mat.set_shader_parameter("u_sky_top", top)
+		ocean_mat.set_shader_parameter("u_sun_col", sun_col)
+		ocean_mat.set_shader_parameter("u_sun_dir", sun_dir)
+		_ocean_set_time_colors(day_f, dusk)
+
+func _ocean_set_time_colors(day_f: float, dusk: float) -> void:
+	# 水体三色随昼夜变化：深处墨蓝、浪峰中蓝、浅滩青绿（黄昏掺一点暖色）
+	var deep := Color(0.040, 0.220, 0.400) * lerpf(0.16, 1.0, day_f)
+	var mid := Color(0.065, 0.310, 0.500) * lerpf(0.16, 1.0, day_f)
+	var lagoon := Color(0.150, 0.520, 0.520) * lerpf(0.18, 1.0, day_f)
+	deep = deep.lerp(Color(0.140, 0.090, 0.160), dusk * 0.35)
+	mid = mid.lerp(Color(0.380, 0.230, 0.300), dusk * 0.35)
+	lagoon = lagoon.lerp(Color(0.460, 0.330, 0.360), dusk * 0.30)
+	ocean_mat.set_shader_parameter("u_deep", deep)
+	ocean_mat.set_shader_parameter("u_mid", mid)
+	ocean_mat.set_shader_parameter("u_lagoon", lagoon)
 
 # ============================================================ 木筏 / 地块
 func tkey(gx: int, gz: int) -> String:
