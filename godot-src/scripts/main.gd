@@ -174,15 +174,16 @@ func _setup_environment() -> void:
 	env.ambient_light_sky_contribution = 0.45
 	env.ambient_light_energy = 0.72
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.98
+	env.tonemap_exposure = 1.0
 	env.glow_enabled = false
-	env.fog_enabled = false
-	env.fog_light_color = Color(0.72, 0.86, 0.96)
-	env.fog_density = 0.0016
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.60, 0.78, 0.90)
+	env.fog_density = 0.0009
 	env.fog_sky_affect = 0.0
+	env.fog_sun_scatter = 0.12
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.1
-	env.adjustment_saturation = 1.12
+	env.adjustment_saturation = 1.04
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -204,11 +205,13 @@ func _setup_ocean() -> void:
 	var sh := Shader.new()
 	sh.code = """
 shader_type spatial;
-render_mode cull_disabled, specular_schlick_ggx;
-uniform vec3 u_deep : source_color = vec3(0.02, 0.22, 0.43);
-uniform vec3 u_shallow : source_color = vec3(0.04, 0.46, 0.61);
-uniform vec3 u_sky : source_color = vec3(0.56, 0.77, 0.91);
-uniform vec3 u_foam : source_color = vec3(0.95, 0.99, 1.0);
+render_mode cull_disabled, unshaded;
+uniform vec3 u_deep : source_color = vec3(0.02, 0.10, 0.21);
+uniform vec3 u_mid : source_color = vec3(0.03, 0.27, 0.42);
+uniform vec3 u_shallow : source_color = vec3(0.09, 0.52, 0.58);
+uniform vec3 u_sky : source_color = vec3(0.62, 0.80, 0.92);
+uniform vec3 u_sky_top : source_color = vec3(0.20, 0.42, 0.74);
+uniform vec3 u_foam : source_color = vec3(0.93, 0.97, 1.0);
 uniform vec3 u_sun_dir = vec3(0.3, 0.6, -0.4);
 uniform vec2 u_off = vec2(0.0, 0.0);
 uniform float u_yaw = 0.0;
@@ -216,12 +219,15 @@ uniform float u_time = 0.0;
 uniform sampler2D u_nrm : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D u_foamtex : filter_linear_mipmap, repeat_enable;
 varying vec3 wpos;
+varying float v_sx;
+varying float v_sz;
 
 float wh(vec2 p) {
 	float h = 0.0;
-	h += sin(dot(p, normalize(vec2(1.0, 0.35))) * 0.18 + u_time * 1.1) * 0.14;
-	h += sin(dot(p, normalize(vec2(-0.4, 1.0))) * 0.31 + u_time * 1.5) * 0.07;
-	h += sin(dot(p, normalize(vec2(0.7, -0.7))) * 0.62 + u_time * 2.1) * 0.035;
+	h += sin(dot(p, normalize(vec2(1.0, 0.35))) * 0.16 + u_time * 1.0) * 0.16;
+	h += sin(dot(p, normalize(vec2(-0.4, 1.0))) * 0.29 + u_time * 1.4) * 0.08;
+	h += sin(dot(p, normalize(vec2(0.7, -0.7))) * 0.55 + u_time * 1.9) * 0.045;
+	h += sin(dot(p, normalize(vec2(0.95, 0.15))) * 0.95 + u_time * 2.6) * 0.02;
 	return h;
 }
 
@@ -234,43 +240,54 @@ void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec2 wxz = to_world_xz(w.xz);
 	float h = wh(wxz);
+	v_sx = wh(wxz + vec2(0.9, 0.0)) - h;
+	v_sz = wh(wxz + vec2(0.0, 0.9)) - h;
 	VERTEX.y += h;
 	wpos = vec3(wxz.x, w.y + h, wxz.y);
 }
 
 void fragment() {
 	vec2 wp = wpos.xz;
-	vec3 wn = normalize(cross(dFdx(wpos), dFdy(wpos)));
-	if (wn.y < 0.0) { wn = -wn; }
-	vec3 n1 = texture(u_nrm, wp * 0.045 + u_time * vec2(0.012, 0.006)).xyz * 2.0 - 1.0;
-	vec3 n2 = texture(u_nrm, wp * 0.13 - u_time * vec2(0.015, 0.011)).xyz * 2.0 - 1.0;
-	vec3 n3 = texture(u_nrm, wp * 0.015 + u_time * vec2(0.004, -0.006)).xyz * 2.0 - 1.0;
-	vec3 cam_w = vec3(to_world_xz(CAMERA_POSITION_WORLD.xz).x, CAMERA_POSITION_WORLD.y, to_world_xz(CAMERA_POSITION_WORLD.xz).y);
+	vec3 n1 = texture(u_nrm, wp * 0.030 + u_time * vec2(0.010, 0.004)).xyz * 2.0 - 1.0;
+	vec3 n2 = texture(u_nrm, wp * 0.085 - u_time * vec2(0.012, 0.008)).xyz * 2.0 - 1.0;
+	vec3 n3 = texture(u_nrm, wp * 0.21 + u_time * vec2(0.006, -0.010)).xyz * 2.0 - 1.0;
+	vec2 cw2 = to_world_xz(CAMERA_POSITION_WORLD.xz);
+	vec3 cam_w = vec3(cw2.x, CAMERA_POSITION_WORLD.y, cw2.y);
 	float dist = distance(cam_w, wpos);
-	float detail = clamp(1.0 - dist / 80.0, 0.0, 1.0);
-	wn = normalize(wn + vec3(n1.x * 0.38 + n2.x * 0.28 * detail + n3.x * 0.36, 0.0, n1.y * 0.38 + n2.y * 0.28 * detail + n3.y * 0.36));
+	float detail = clamp(1.0 - dist / 70.0, 0.0, 1.0);
+	vec3 gn = normalize(vec3(-v_sx * 1.25, 1.0, -v_sz * 1.25));
+	vec3 dn = vec3(n1.x * 0.20 + n2.x * 0.16 * detail + n3.x * 0.10 * detail, 0.0, n1.y * 0.20 + n2.y * 0.16 * detail + n3.y * 0.10 * detail);
+	vec3 wn = normalize(gn + dn);
 	vec3 vdir = normalize(cam_w - wpos);
-	float fres = pow(1.0 - max(dot(wn, vdir), 0.0), 4.0);
-	float depth_look = clamp(0.1 + (wpos.y + 0.08) * 1.0 + n1.x * 0.24, 0.0, 1.0);
-	vec3 col = mix(u_deep, u_shallow, depth_look);
-	col += vec3(0.02, 0.1, 0.09) * smoothstep(0.06, 0.2, wpos.y);
-	col = mix(col, u_sky, clamp(fres * 0.3 + 0.02, 0.0, 1.0));
-	vec3 hvec = normalize(u_sun_dir + vdir);
-	float spec = pow(max(dot(wn, hvec), 0.0), 280.0);
-	float fm = texture(u_foamtex, wp * 0.075 + u_time * vec2(0.008, 0.005)).r;
-	float fm2 = texture(u_foamtex, wp * 0.21 - u_time * vec2(0.012, 0.008)).r;
-	float crest = smoothstep(0.08, 0.22, wpos.y);
-	float foam = smoothstep(0.5, 0.86, fm * 0.74 + fm2 * 0.36 + wpos.y * 0.6) * (0.35 + crest * 0.65);
-	foam *= smoothstep(0.02, 0.12, wpos.y + 0.08);
-	col = mix(col, u_foam, clamp(foam * 0.92, 0.0, 1.0));
-	float dfade = smoothstep(120.0, 250.0, distance(cam_w.xz, wpos.xz));
+	float ndv = max(dot(wn, vdir), 0.0);
+	float fres = 0.02 + 0.72 * pow(1.0 - ndv, 5.0);
+	vec3 rdir = reflect(-vdir, wn);
+	float ry = clamp(rdir.y, 0.0, 1.0);
+	vec3 skyc = mix(u_sky, u_sky_top, pow(ry, 0.55));
+	float crest = clamp(wpos.y * 2.4 + 0.5, 0.0, 1.0);
+	vec3 body = mix(u_deep, u_mid, crest * crest);
+	vec3 sun3 = normalize(u_sun_dir);
+	float sss = pow(clamp(dot(vdir, -sun3) * 0.5 + 0.5, 0.0, 1.0), 3.0) * clamp(wpos.y * 5.0, 0.0, 1.0);
+	body += u_shallow * sss * 0.18;
+	float edge = clamp(1.0 - dist / 18.0, 0.0, 1.0) * 0.30;
+	body = mix(body, u_shallow, edge * (0.35 + 0.5 * crest));
+	vec3 col = mix(body, skyc, fres);
+	vec3 hv = normalize(sun3 + vdir);
+	float nh = max(dot(wn, hv), 0.0);
+	float glit = pow(nh, 900.0) * 6.0;
+	float halo = pow(nh, 60.0) * 0.35;
+	float sparkle = texture(u_foamtex, wp * 0.55 + u_time * vec2(0.05, 0.03)).g;
+	col += vec3(1.0, 0.96, 0.86) * (glit * (0.6 + sparkle * 1.2) + halo) * clamp(sun3.y * 2.0, 0.0, 1.0);
+	float fm = texture(u_foamtex, wp * 0.045 + u_time * vec2(0.006, 0.003)).r;
+	float fm2 = texture(u_foamtex, wp * 0.16 - u_time * vec2(0.010, 0.006)).r;
+	float cap = smoothstep(0.15, 0.27, wpos.y);
+	float foam = smoothstep(0.66, 0.92, fm * 0.7 + fm2 * 0.5) * cap;
+	foam += smoothstep(0.88, 0.98, fm2) * 0.12 * (0.3 + cap);
+	foam *= 1.0 - clamp(dist / 110.0, 0.0, 0.85);
+	col = mix(col, u_foam, clamp(foam * 0.75, 0.0, 1.0));
+	float dfade = smoothstep(140.0, 300.0, dist);
 	col = mix(col, u_sky, dfade);
 	ALBEDO = col;
-	ROUGHNESS = mix(0.6, 0.92, clamp(foam, 0.0, 1.0));
-	METALLIC = 0.0;
-	SPECULAR = 0.05;
-	EMISSION = vec3(1.0, 0.95, 0.85) * spec * 1.1 + u_foam * foam * 0.14 * clamp(0.4 + u_sun_dir.y * 2.0, 0.0, 1.0) * (1.0 - dfade);
-	ALPHA = 1.0;
 }
 """
 	ocean_mat = ShaderMaterial.new()
@@ -418,9 +435,10 @@ func _update_world_nodes() -> void:
 func wave_h(x: float, z: float, t: float) -> float:
 	# 与海面着色器 wh() 完全一致的波高函数（世界坐标）
 	var h := 0.0
-	h += sin((x * 0.943858 + z * 0.330350) * 0.18 + t * 1.1) * 0.14
-	h += sin((x * -0.371391 + z * 0.928477) * 0.31 + t * 1.5) * 0.07
-	h += sin((x * 0.707107 + z * -0.707107) * 0.62 + t * 2.1) * 0.035
+	h += sin((x * 0.943858 + z * 0.330350) * 0.16 + t * 1.0) * 0.16
+	h += sin((x * -0.371391 + z * 0.928477) * 0.29 + t * 1.4) * 0.08
+	h += sin((x * 0.707107 + z * -0.707107) * 0.55 + t * 1.9) * 0.045
+	h += sin((x * 0.987479 + z * 0.155930) * 0.95 + t *2.6) * 0.02
 	return h
 
 func _setup_raft_physics() -> void:

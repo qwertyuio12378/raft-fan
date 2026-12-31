@@ -4,9 +4,16 @@
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - Godot 4 重制版在线试玩（Web）：https://qwertyuio12378.github.io/raft-fan/godot/
-- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.3.1.apk
+- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.3.2.apk
 - 旧版 three.js 网页版：https://qwertyuio12378.github.io/raft-fan/ ｜ 旧版 APK：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.5.1.apk
-- 版本：**v2.3.1（Godot 4.3 开源引擎重制 · 真实物理航行版）**，versionCode 15，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+- 版本：**v2.3.2（Godot 4.3 开源引擎重制 · 真实物理航行版）**，versionCode 16，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+
+## v2.3.2 海面重做（不再是平涂亮青色）
+
+- 海面着色器改为 **unshaded 自算光照**（之前 ALBEDO 被太阳/环境光二次放大导致发白）：深海蓝 `#051a36`→海浪中蓝 `#07446b`→浅青 `#17858f` 三色水体随浪高与视距渐变，菲涅尔反射程序化天空渐变，太阳高光分锐利闪烁 + 宽光路两层（含闪烁噪点），低角度浪面次表面散射泛青。
+- 波形升级为 4 组方向/频率/速度各异的正弦波（物理浮力 `wave_h` 与着色器 `wh()` 逐项同步），顶点直接算坡度传给片元得到大浪几何法线，再叠三层滚动法线贴图细节；白沫只在真正浪尖克制出现并随距离衰减。
+- 环境开启薄雾（密度 0.0009，只作用于海面/远岛，天空不受影响）、饱和度回调到 1.04，远海与天际线自然融合。
+- `--selftest` 通过（浮力波高同步校验随新波形更新）。
 
 ## v2.3.1 可以下海游泳了
 
