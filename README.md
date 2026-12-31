@@ -4,9 +4,16 @@
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - Godot 4 重制版在线试玩（Web）：https://qwertyuio12378.github.io/raft-fan/godot/
-- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.2.1.apk
+- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.3.0.apk
 - 旧版 three.js 网页版：https://qwertyuio12378.github.io/raft-fan/ ｜ 旧版 APK：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.5.1.apk
-- 版本：**v2.2.1（Godot 4.3 开源引擎重制 · Raft 式固定岛屿航行版）**，versionCode 13，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+- 版本：**v2.3.0（Godot 4.3 开源引擎重制 · 真实物理航行版）**，versionCode 14，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+
+## v2.3.0 真实物理引擎航行：自由开船靠岛，不再由系统接管
+
+- 木筏从脚本设定的速度改为 **Godot 4 物理引擎 RigidBody3D 刚体**：真实质量（500kg）与惯性，受力驱动——四角浮力按海面着色器同一条波高函数逐点采样（随浪起伏 + 自然横摇纵摇）、洋流推力、船帆顺风推力、船舵转向力矩（船速越快舵效越好）、船锚强水阻、线性/角阻尼。
+- 每座小岛都有 **带缓坡的凸包碰撞体**（StaticBody3D，水线→浅滩→沙滩→坡顶）：木筏会被真实挡住，也能凭速度顺着缓坡顶/驾上沙滩；撞岛不会穿模（自测验证撞岛后距岛心仍 ≥ 5.4×缩放半径）。
+- **彻底去掉“系统控制”上岛**：删除自动贴靠/自动抛锚/登岛状态机，岛屿可走范围只由几何位置决定——开船到岛边（或冲上沙滩）就能直接迈步走上岛；走上岛后不再被系统自动抛锚，木筏继续按浮力漂；玩家站在岛上时按世界坐标固定（木筏漂走人留在原地），站在木筏上随木筏移动；回船按 E 抛锚/起锚即可继续自由驾驶。
+- 海面着色器改用与物理一致的 `u_time`，确保浮力采样波高与画面波浪完全同步；`--selftest` 通过（新增：浮力高度稳定、撞岛不穿模、从停靠木筏步行上岛无缝隙、玩家在岛上世界坐标固定）。
 
 ## v2.2.1 建造列表修复 + 自动靠岛 + 物资不随船舵旋转
 

@@ -53,7 +53,6 @@ var time := 0.0
 var _debris_yaw := 0.0
 var joy_vec := Vector2.ZERO
 var is_touch := false
-var dock_prompt := ""
 var interacted_hint := ""
 
 var tiles := {}        # "gx,gz" -> {gx, gz, x, z, node, mt, structure, bites}
@@ -69,14 +68,27 @@ var shark_from := Vector3.ZERO
 var shark_to := Vector3.ZERO
 var shark_target = null
 
-var island_node: Node3D
-var island_docked := false
 var island_pick_cd := 0.0
 var islands: Array = []          # {node, world: Vector2, scale, name}
-var docked_idx := -1
 var raft_pos := Vector2.ZERO     # 木筏世界坐标 (x, z)
 var raft_yaw := 0.0              # 木筏朝向（世界）
 var raft_vel := Vector2.ZERO     # 世界速度
+# --- 真实物理（RigidBody3D + 浮力/洋流/风帆/舵/锚/岛坡碰撞） ---
+const RAFT_BOX_H := 0.5
+const WAVE_BK := 20400.0
+const WAVE_BD := 2600.0
+const DAMP_LIN := 0.9
+const STEER_TORQUE := 2500.0
+var raft_root: Node3D
+var raft_body: RigidBody3D
+var _raft_heave := 0.0
+var _raft_pitch := 0.0
+var _raft_roll := 0.0
+var _steer_in := Vector2.ZERO
+var _test_steer := false
+var _buoy_pts: Array = []
+var _box_cx := 0.0
+var _box_cz := 0.0
 var sail_open := false
 var anchor_down := false
 var steer_mode := false
@@ -111,6 +123,11 @@ var target_struct = null
 var ghost_mat_g: StandardMaterial3D
 var ghost_mat_r: StandardMaterial3D
 
+class RaftBody extends RigidBody3D:
+	var game_ref
+	func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+		if game_ref: game_ref._raft_integrate(state)
+
 func _ready() -> void:
 	rng.randomize()
 	is_touch = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
@@ -118,6 +135,7 @@ func _ready() -> void:
 	_setup_ocean()
 	_setup_camera()
 	_setup_islands()
+	_setup_raft_physics()
 	_setup_nav()
 	_setup_shark()
 	_setup_hand()
@@ -194,15 +212,16 @@ uniform vec3 u_foam : source_color = vec3(0.95, 0.99, 1.0);
 uniform vec3 u_sun_dir = vec3(0.3, 0.6, -0.4);
 uniform vec2 u_off = vec2(0.0, 0.0);
 uniform float u_yaw = 0.0;
+uniform float u_time = 0.0;
 uniform sampler2D u_nrm : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D u_foamtex : filter_linear_mipmap, repeat_enable;
 varying vec3 wpos;
 
 float wh(vec2 p) {
 	float h = 0.0;
-	h += sin(dot(p, normalize(vec2(1.0, 0.35))) * 0.18 + TIME * 1.1) * 0.14;
-	h += sin(dot(p, normalize(vec2(-0.4, 1.0))) * 0.31 + TIME * 1.5) * 0.07;
-	h += sin(dot(p, normalize(vec2(0.7, -0.7))) * 0.62 + TIME * 2.1) * 0.035;
+	h += sin(dot(p, normalize(vec2(1.0, 0.35))) * 0.18 + u_time * 1.1) * 0.14;
+	h += sin(dot(p, normalize(vec2(-0.4, 1.0))) * 0.31 + u_time * 1.5) * 0.07;
+	h += sin(dot(p, normalize(vec2(0.7, -0.7))) * 0.62 + u_time * 2.1) * 0.035;
 	return h;
 }
 
@@ -223,9 +242,9 @@ void fragment() {
 	vec2 wp = wpos.xz;
 	vec3 wn = normalize(cross(dFdx(wpos), dFdy(wpos)));
 	if (wn.y < 0.0) { wn = -wn; }
-	vec3 n1 = texture(u_nrm, wp * 0.045 + TIME * vec2(0.012, 0.006)).xyz * 2.0 - 1.0;
-	vec3 n2 = texture(u_nrm, wp * 0.13 - TIME * vec2(0.015, 0.011)).xyz * 2.0 - 1.0;
-	vec3 n3 = texture(u_nrm, wp * 0.015 + TIME * vec2(0.004, -0.006)).xyz * 2.0 - 1.0;
+	vec3 n1 = texture(u_nrm, wp * 0.045 + u_time * vec2(0.012, 0.006)).xyz * 2.0 - 1.0;
+	vec3 n2 = texture(u_nrm, wp * 0.13 - u_time * vec2(0.015, 0.011)).xyz * 2.0 - 1.0;
+	vec3 n3 = texture(u_nrm, wp * 0.015 + u_time * vec2(0.004, -0.006)).xyz * 2.0 - 1.0;
 	vec3 cam_w = vec3(to_world_xz(CAMERA_POSITION_WORLD.xz).x, CAMERA_POSITION_WORLD.y, to_world_xz(CAMERA_POSITION_WORLD.xz).y);
 	float dist = distance(cam_w, wpos);
 	float detail = clamp(1.0 - dist / 80.0, 0.0, 1.0);
@@ -238,8 +257,8 @@ void fragment() {
 	col = mix(col, u_sky, clamp(fres * 0.3 + 0.02, 0.0, 1.0));
 	vec3 hvec = normalize(u_sun_dir + vdir);
 	float spec = pow(max(dot(wn, hvec), 0.0), 280.0);
-	float fm = texture(u_foamtex, wp * 0.075 + TIME * vec2(0.008, 0.005)).r;
-	float fm2 = texture(u_foamtex, wp * 0.21 - TIME * vec2(0.012, 0.008)).r;
+	float fm = texture(u_foamtex, wp * 0.075 + u_time * vec2(0.008, 0.005)).r;
+	float fm2 = texture(u_foamtex, wp * 0.21 - u_time * vec2(0.012, 0.008)).r;
 	float crest = smoothstep(0.08, 0.22, wpos.y);
 	float foam = smoothstep(0.5, 0.86, fm * 0.74 + fm2 * 0.36 + wpos.y * 0.6) * (0.35 + crest * 0.65);
 	foam *= smoothstep(0.02, 0.12, wpos.y + 0.08);
@@ -314,17 +333,38 @@ func _setup_islands() -> void:
 		node.scale = Vector3(sc, sc, sc)
 		add_child(node)
 		islands.append({"node": node, "world": def[0], "scale": sc, "name": def[2]})
+		# 小岛的真实碰撞体：带缓坡的凸包，木筏会被岛坡挡住/能顺着缓坡冲上沙滩
+		var body := StaticBody3D.new()
+		body.name = "IslandBody%d" % i
+		body.collision_layer = 2
+		body.collision_mask = 0
+		body.position = Vector3(def[0].x, 0.0, def[0].y)
+		add_child(body)
+		var cshape := ConvexPolygonShape3D.new()
+		var pts := PackedVector3Array()
+		for rg in [[6.3, -0.6], [5.7, -0.05], [4.7, 0.28], [2.6, 0.55]]:
+			var rad: float = float(rg[0]) * sc
+			var ry: float = float(rg[1])
+			for j in 12:
+				var ang := float(j) / 12.0 * TAU
+				pts.append(Vector3(cos(ang) * rad, ry, sin(ang) * rad))
+		pts.append(Vector3(0.0, -0.6, 0.0))
+		pts.append(Vector3(0.0, 0.62, 0.0))
+		cshape.points = pts
+		var ics := CollisionShape3D.new()
+		ics.shape = cshape
+		body.add_child(ics)
 
 func _setup_nav() -> void:
 	nav_sail = Models.make_sail()
 	nav_sail.position = Vector3(-1.15, DECK_Y, -1.25)
-	add_child(nav_sail)
+	raft_root.add_child(nav_sail)
 	nav_wheel = Models.make_wheel()
 	nav_wheel.position = Vector3(1.15, DECK_Y, -0.55)
-	add_child(nav_wheel)
+	raft_root.add_child(nav_wheel)
 	nav_anchor = Models.make_anchor()
 	nav_anchor.position = Vector3(-1.35, DECK_Y, -1.65)
-	add_child(nav_anchor)
+	raft_root.add_child(nav_anchor)
 	_refresh_nav_visual()
 
 func _refresh_nav_visual() -> void:
@@ -341,27 +381,28 @@ func _refresh_nav_visual() -> void:
 		if a: a.position.y = 0.42 if anchor_down else 0.82
 
 func _reset_world() -> void:
-	raft_pos = Vector2.ZERO
-	raft_yaw = 0.0
-	raft_vel = Vector2.ZERO
 	sail_open = false
 	anchor_down = false
 	steer_mode = false
 	wheel_angle = 0.0
-	docked_idx = -1
-	island_docked = false
-	_update_world_nodes()
+	_teleport_raft(Vector2.ZERO, 0.0)
 	_refresh_nav_visual()
 
+func _local_to_world_at(l: Vector2, p: Vector2, yw: float) -> Vector2:
+	var c := cos(yw); var s := sin(yw)
+	return Vector2(l.x * c + l.y * s, -l.x * s + l.y * c) + p
+
+func _world_to_local_at(w: Vector2, p: Vector2, yw: float) -> Vector2:
+	var c := cos(yw); var s := sin(yw)
+	var dx: float = w.x - p.x
+	var dz: float = w.y - p.y
+	return Vector2(dx * c - dz * s, dx * s + dz * c)
+
 func _local_to_world(l: Vector2) -> Vector2:
-	var c := cos(raft_yaw); var s := sin(raft_yaw)
-	return Vector2(l.x * c + l.y * s, -l.x * s + l.y * c) + raft_pos
+	return _local_to_world_at(l, raft_pos, raft_yaw)
 
 func _world_to_local(w: Vector2) -> Vector2:
-	var c := cos(raft_yaw); var s := sin(raft_yaw)
-	var dx: float = w.x - raft_pos.x
-	var dz: float = w.y - raft_pos.y
-	return Vector2(dx * c - dz * s, dx * s + dz * c)
+	return _world_to_local_at(w, raft_pos, raft_yaw)
 
 func _update_world_nodes() -> void:
 	for i in islands.size():
@@ -371,11 +412,140 @@ func _update_world_nodes() -> void:
 	if ocean_mat:
 		ocean_mat.set_shader_parameter("u_off", raft_pos)
 		ocean_mat.set_shader_parameter("u_yaw", raft_yaw)
+		ocean_mat.set_shader_parameter("u_time", time)
 
-func _docked_r() -> float:
-	if docked_idx >= 0 and docked_idx < islands.size():
-		return ISLAND_R * float(islands[docked_idx].scale)
-	return ISLAND_R
+# ============================================================ 真实物理：木筏刚体
+func wave_h(x: float, z: float, t: float) -> float:
+	# 与海面着色器 wh() 完全一致的波高函数（世界坐标）
+	var h := 0.0
+	h += sin((x * 0.943858 + z * 0.330350) * 0.18 + t * 1.1) * 0.14
+	h += sin((x * -0.371391 + z * 0.928477) * 0.31 + t * 1.5) * 0.07
+	h += sin((x * 0.707107 + z * -0.707107) * 0.62 + t * 2.1) * 0.035
+	return h
+
+func _setup_raft_physics() -> void:
+	raft_root = Node3D.new()
+	raft_root.name = "RaftRoot"
+	add_child(raft_root)
+	var rb := RaftBody.new()
+	rb.game_ref = self
+	rb.name = "RaftBody"
+	rb.mass = 500.0
+	rb.gravity_scale = 1.0
+	rb.linear_damp = DAMP_LIN
+	rb.angular_damp = 3.0
+	rb.can_sleep = false
+	rb.collision_layer = 1
+	rb.collision_mask = 2
+	rb.position = Vector3(raft_pos.x, 0.0, raft_pos.y)
+	add_child(rb)
+	raft_body = rb
+	var cs := CollisionShape3D.new()
+	cs.name = "Col"
+	cs.shape = BoxShape3D.new()
+	cs.position = Vector3(0.0, DECK_Y - RAFT_BOX_H * 0.5, 0.0)
+	rb.add_child(cs)
+	_rebuild_raft_shape()
+
+func _rebuild_raft_shape() -> void:
+	if raft_body == null: return
+	var minx := -1.98; var maxx := 1.98; var minz := -1.98; var maxz := 1.98
+	if tiles.size() > 0:
+		minx = 1e9; maxx = -1e9; minz = 1e9; maxz = -1e9
+		for k in tiles.keys():
+			var t = tiles[k]
+			minx = minf(minx, t.x - 0.98); maxx = maxf(maxx, t.x + 0.98)
+			minz = minf(minz, t.z - 0.98); maxz = maxf(maxz, t.z + 0.98)
+	var cs: CollisionShape3D = raft_body.get_node_or_null("Col")
+	if cs:
+		var bx: BoxShape3D = cs.shape
+		bx.size = Vector3(maxx - minx, RAFT_BOX_H, maxz - minz)
+		cs.position = Vector3((minx + maxx) * 0.5, DECK_Y - RAFT_BOX_H * 0.5, (minz + maxz) * 0.5)
+	_box_cx = (minx + maxx) * 0.5
+	_box_cz = (minz + maxz) * 0.5
+	var hx: float = (maxx - minx) * 0.5 - 0.25
+	var hz: float = (maxz - minz) * 0.5 - 0.25
+	_buoy_pts = [
+		Vector3(_box_cx - hx, 0.0, _box_cz - hz), Vector3(_box_cx + hx, 0.0, _box_cz - hz),
+		Vector3(_box_cx - hx, 0.0, _box_cz + hz), Vector3(_box_cx + hx, 0.0, _box_cz + hz)]
+
+func _teleport_raft(p: Vector2, yw: float) -> void:
+	raft_pos = p
+	raft_yaw = yw
+	raft_vel = Vector2.ZERO
+	_raft_heave = 0.0; _raft_pitch = 0.0; _raft_roll = 0.0
+	if raft_body:
+		raft_body.global_position = Vector3(p.x, wave_h(p.x, p.y, time) * 0.5, p.y)
+		raft_body.rotation = Vector3.ZERO
+		raft_body.rotation.y = yw
+		raft_body.linear_velocity = Vector3.ZERO
+		raft_body.angular_velocity = Vector3.ZERO
+	if raft_root:
+		raft_root.position = Vector3.ZERO
+		raft_root.rotation = Vector3.ZERO
+	_update_world_nodes()
+
+func _raft_integrate(state: PhysicsDirectBodyState3D) -> void:
+	var dt: float = state.step
+	if dt <= 0.0: return
+	var m: float = raft_body.mass
+	var tr: Transform3D = state.transform
+	var origin: Vector3 = tr.origin
+	var w3 := Vector3(WIND_DIR.x, 0.0, WIND_DIR.y).normalized()
+	# 浮力：四角按各自所在位置的波高计算 → 随浪起伏 + 自然横摇/纵摇
+	for c in _buoy_pts:
+		var lw: Vector3 = tr * c
+		var h: float = wave_h(lw.x, lw.z, time)
+		var depth: float = h - lw.y
+		if depth > 0.0:
+			var vp: Vector3 = state.linear_velocity + state.angular_velocity.cross(lw - origin)
+			var f: float = WAVE_BK * minf(depth, 0.6) - WAVE_BD * vp.y
+			if f > 0.0:
+				state.apply_force(Vector3.UP * f, lw - origin)
+	# 洋流
+	state.apply_central_force(Vector3(w3.x, 0.0, w3.z) * (m * DRIFT_SPEED * DAMP_LIN))
+	# 船帆：只顺风/斜顺风有效；作用点偏在桅杆处产生自然偏航力矩
+	if sail_open and not anchor_down:
+		var heading: Vector3 = -tr.basis.z
+		heading.y = 0.0
+		if heading.length() > 0.01:
+			heading = heading.normalized()
+			var align: float = maxf(0.0, heading.dot(w3))
+			if align > 0.02:
+				var base: float = m * SAIL_SPEED * DAMP_LIN * align
+				state.apply_central_force(heading * base)
+	# 船舵：转向力矩，船速越快舵效越好
+	if steer_mode and absf(_steer_in.x) > 0.1 and not anchor_down:
+		var sp: float = clampf(Vector2(state.linear_velocity.x, state.linear_velocity.z).length() / 1.5, 0.35, 1.0)
+		state.apply_torque(Vector3(0.0, -_steer_in.x * STEER_TORQUE * sp, 0.0))
+	# 船锚：强水阻把船拉住（物理阻尼，不是瞬移锁死）
+	if anchor_down:
+		state.linear_velocity = state.linear_velocity.lerp(Vector3.ZERO, clampf(dt * 4.0, 0.0, 1.0))
+		state.angular_velocity = state.angular_velocity.lerp(Vector3.ZERO, clampf(dt * 5.0, 0.0, 1.0))
+
+func _physics_process(_delta: float) -> void:
+	if raft_body == null: return
+	var old_pos := raft_pos
+	var old_yaw := raft_yaw
+	var tr: Transform3D = raft_body.global_transform
+	var eul: Vector3 = tr.basis.get_euler()
+	raft_pos = Vector2(tr.origin.x, tr.origin.z)
+	raft_yaw = eul.y
+	_raft_heave = tr.origin.y
+	_raft_pitch = eul.x
+	_raft_roll = eul.z
+	raft_vel = Vector2(raft_body.linear_velocity.x, raft_body.linear_velocity.z)
+	if raft_root:
+		raft_root.position = Vector3(0.0, _raft_heave, 0.0)
+		raft_root.rotation = Vector3(_raft_pitch, 0.0, _raft_roll)
+	# 玩家站在岛上时固定在世界坐标（不随木筏漂走）；站在木筏上则随木筏移动
+	if state == "playing" and (old_pos != raft_pos or old_yaw != raft_yaw):
+		if not _on_raft(ppos.x, ppos.z):
+			var w := _local_to_world_at(Vector2(ppos.x, ppos.z), old_pos, old_yaw)
+			var nl := _world_to_local_at(w, raft_pos, raft_yaw)
+			ppos.x = nl.x
+			ppos.z = nl.y
+			yaw -= raft_yaw - old_yaw
 
 func _setup_shark() -> void:
 	shark_node = Models.make_shark()
@@ -426,9 +596,11 @@ func add_tile(gx: int, gz: int, bites := 0, seed_v := -1) -> Dictionary:
 	var x := gx * TILE - 1.0
 	var z := gz * TILE - 1.0
 	node.position = Vector3(x, DECK_Y, z)
-	add_child(node)
+	if raft_root: raft_root.add_child(node)
+	else: add_child(node)
 	var t := {"gx": gx, "gz": gz, "x": x, "z": z, "node": node, "structure": null, "bites": bites}
 	tiles[k] = t
+	_rebuild_raft_shape()
 	return t
 
 func init_raft() -> void:
@@ -482,7 +654,8 @@ func place_structure(tile: Dictionary, type: String, data = null) -> void:
 			elif key in st and key != "node":
 				st[key] = data[key]
 	node.position = Vector3(tile.x, DECK_Y, tile.z)
-	add_child(node)
+	if raft_root: raft_root.add_child(node)
+	else: add_child(node)
 	tile.structure = st
 	_refresh_structure_visual(tile)
 
@@ -494,6 +667,7 @@ func remove_tile(t: Dictionary) -> void:
 		t.structure = null
 	t.node.queue_free()
 	tiles.erase(k)
+	_rebuild_raft_shape()
 
 func _refresh_structure_visual(tile: Dictionary) -> void:
 	var st = tile.structure
@@ -609,7 +783,7 @@ func start_new_game() -> void:
 	ui._hot_sig = ""
 	state = "playing"
 	save_game()
-	ui.toast("洋流会带着木筏前进：升起船帆、转船舵、抛锚停靠小岛")
+	ui.toast("真实物理航行：洋流推着木筏走 · E 升帆/掌舵/抛锚 · 开到小岛旁直接走上沙滩")
 
 func continue_game() -> void:
 	if not load_game():
@@ -703,25 +877,6 @@ func set_tool(id: String) -> void:
 func set_joy(v: Vector2) -> void:
 	joy_vec = v
 
-func _nearest_dock_island() -> int:
-	var best := -1
-	var best_d := 1e9
-	for i in islands.size():
-		var d: float = (islands[i].world - raft_pos).length()
-		var reach: float = ISLAND_R * float(islands[i].scale) + 2.4
-		if d < reach and d < best_d:
-			best_d = d
-			best = i
-	return best
-
-# 自动贴靠：木筏行驶到小岛旁边时，岛就直接可以走上去（不需要任何按钮）
-func _update_island_proximity() -> void:
-	var i := _nearest_dock_island()
-	if i != docked_idx:
-		docked_idx = i
-		island_docked = i >= 0
-		island_node = islands[i].node if i >= 0 else null
-
 # ============================================================ 输入
 func _unhandled_input(event: InputEvent) -> void:
 	if state == "paused":
@@ -795,7 +950,7 @@ func _update_visual_only(dt: float) -> void:
 	var shake_v := Vector3.ZERO
 	if shake > 0.0:
 		shake_v = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), 0) * shake * 0.08
-	camera.global_transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0)), ppos + shake_v)
+	camera.global_transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0)), ppos + shake_v + Vector3(0.0, _raft_heave, 0.0))
 	if hand_root:
 		hand_root.position = Vector3(0.64 + sin(hand_bob * 0.5) * 0.006, -0.56 + bob.y, -0.78)
 	# 鼠标捕获
@@ -829,14 +984,8 @@ func _update_playing(dt: float) -> void:
 	if joy_vec.length() > 0.08:
 		mv += joy_vec
 	if mv.length() > 1.0: mv = mv.normalized()
-	_update_island_proximity()
-	_update_sailing(dt, mv)
-	# 走上小岛后自动抛锚，木筏不会飘走
-	if island_docked and not _on_raft(ppos.x, ppos.z):
-		if not anchor_down:
-			anchor_down = true
-			steer_mode = false
-			_refresh_nav_visual()
+	if not _test_steer:
+		_steer_in = mv
 	if not steer_mode and mv.length() > 0.01:
 		var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
 		var right := Vector3(cos(yaw), 0.0, -sin(yaw))
@@ -874,24 +1023,6 @@ func _update_playing(dt: float) -> void:
 		save_t = 0.0
 		save_game()
 
-func _update_sailing(dt: float, steer: Vector2) -> void:
-	var heading := Vector2(-sin(raft_yaw), -cos(raft_yaw))
-	if steer_mode and absf(steer.x) > 0.12:
-		raft_yaw -= steer.x * TURN_RATE * dt
-		wheel_angle += steer.x * 2.6 * dt
-		heading = Vector2(-sin(raft_yaw), -cos(raft_yaw))
-		_refresh_nav_visual()
-	# 洋流带着走；船帆张开时顺风加速；抛锚停船
-	var target := WIND_DIR * DRIFT_SPEED
-	if sail_open and not anchor_down:
-		var align: float = maxf(0.0, heading.dot(WIND_DIR))
-		target += heading * align * SAIL_SPEED
-	if anchor_down:
-		target = Vector2.ZERO
-	var k: float = 2.8 if anchor_down else 0.45
-	raft_vel = raft_vel.lerp(target, clampf(dt * k, 0.0, 1.0))
-	raft_pos += raft_vel * dt
-
 func _walkable(x: float, z: float) -> bool:
 	# 木筏地块
 	var gx := int(floor((x + 1.0) / TILE + 0.5))
@@ -906,25 +1037,33 @@ func _walkable(x: float, z: float) -> bool:
 			if dx * dx + dz * dz < 0.62 * 0.62:
 				return false
 		return true
-	# 靠岸的小岛
-	if island_docked and island_node:
-		var dx2: float = x - island_node.position.x
-		var dz2: float = z - island_node.position.z
-		var rr: float = _docked_r() + 0.6
-		if dx2 * dx2 + dz2 * dz2 < rr * rr:
-			return true
-	return false
+	# 小岛沙滩（物理位置决定，木筏开到/冲上岛坡旁边就能直接走上去）
+	return _island_hit(x, z) >= 0
+
+func _island_walk_r(i: int) -> float:
+	return ISLAND_R * float(islands[i].scale) + 1.5
+
+func _island_hit(x: float, z: float) -> int:
+	for i in islands.size():
+		var l := _world_to_local(islands[i].world)
+		var rr: float = _island_walk_r(i)
+		var dx: float = x - l.x
+		var dz: float = z - l.y
+		if dx * dx + dz * dz < rr * rr:
+			return i
+	return -1
 
 func _ground_height(x: float, z: float) -> float:
 	var gx := int(floor((x + 1.0) / TILE + 0.5))
 	var gz := int(floor((z + 1.0) / TILE + 0.5))
 	if tiles.has(tkey(gx, gz)):
 		return DECK_Y
-	if island_docked and island_node:
-		var d: float = Vector2(x - island_node.position.x, z - island_node.position.z).length()
-		var rr: float = _docked_r() + 0.6
-		if d < rr:
-			return 0.28 + clampf((rr - d) * 0.13, 0.0, 0.6)
+	var ii := _island_hit(x, z)
+	if ii >= 0:
+		var li := _world_to_local(islands[ii].world)
+		var d: float = Vector2(x - li.x, z - li.y).length()
+		var rr: float = _island_walk_r(ii)
+		return 0.28 + clampf((rr - d) * 0.13, 0.0, 0.6)
 	return DECK_Y + 12.0  # 悬空时保持原高度
 
 func _on_raft(x: float, z: float) -> bool:
@@ -1107,15 +1246,13 @@ func on_interact_pressed() -> void:
 				else:
 					ui.toast("收集网还没网到东西")
 				return
-	# 2) 小岛采摘
-	if island_docked and island_node:
-		var d: float = Vector2(ppos.x - island_node.position.x, ppos.z - island_node.position.z).length()
-		if d < _docked_r() and island_pick_cd <= 0.0:
-			var pick: String = ["mango", "coconut", "potato", "beet"][rng.randi() % 4]
-			inv[pick] = inv.get(pick, 0) + 1
-			island_pick_cd = 4.0
-			ui.toast("在岛上找到：%s" % G.ITEMS[pick].name)
-			return
+	# 2) 小岛采摘（站在岛上任意位置）
+	if island_pick_cd <= 0.0 and not _on_raft(ppos.x, ppos.z) and _island_hit(ppos.x, ppos.z) >= 0:
+		var pick: String = ["mango", "coconut", "potato", "beet"][rng.randi() % 4]
+		inv[pick] = inv.get(pick, 0) + 1
+		island_pick_cd = 4.0
+		ui.toast("在岛上找到：%s" % G.ITEMS[pick].name)
+		return
 
 func _burn_fuel(st, amount: float) -> bool:
 	for fid in G.FUEL_ITEMS:
@@ -1617,9 +1754,9 @@ func _sync_ui() -> void:
 			var ip := _world_to_local(islands[bi].world)
 			var ib: int = posmod(int(round(atan2(ip.x, -ip.y) / (PI / 4.0))), 8)
 			nav_txt += "  ·  %s %dm %s" % [islands[bi].name, int(bd), dirs[ib]]
-		if island_docked and not _on_raft(ppos.x, ppos.z): nav_txt += "  ·  在岛上"
-		elif island_docked: nav_txt += "  ·  岛边（可走上岛）"
+		if not _on_raft(ppos.x, ppos.z): nav_txt += "  ·  在岛上"
 		elif anchor_down: nav_txt += "  ·  已抛锚"
+		elif sail_open: nav_txt += "  ·  扬帆"
 		ui.set_nav(nav_txt)
 		# 建造菜单/放置条
 		var show_sheet: bool = tool == "hammer" and build_mode == null and build_sheet_open
@@ -1710,11 +1847,7 @@ func load_game() -> bool:
 	sail_open = bool(d.get("sail_open", false))
 	anchor_down = bool(d.get("anchor_down", false))
 	steer_mode = false
-	island_docked = false
-	docked_idx = -1
-	island_node = null
-	_update_world_nodes()
-	_update_island_proximity()
+	_teleport_raft(raft_pos, raft_yaw)
 	_debris_yaw = raft_yaw
 	_refresh_nav_visual()
 	shark_state = "none"
@@ -1730,6 +1863,9 @@ func load_game() -> bool:
 	return true
 
 # ============================================================ 自测（--selftest）
+func _wait_physics(n: int) -> void:
+	for i in n: await get_tree().physics_frame
+
 func _run_selftest() -> void:
 	await get_tree().process_frame
 	start_new_game()
@@ -1827,38 +1963,47 @@ func _run_selftest() -> void:
 	if inv.get("plank", 0) == 123: fails.append("load inv")
 	if tiles[tkey(0, 0)].structure == null or tiles[tkey(0, 0)].structure.type != "purifier": fails.append("load structure")
 	if int(tiles[tkey(0, 0)].structure.ready) != 2: fails.append("load purifier ready")
-	# 10) 航行：洋流 + 船帆 + 抛锚 + 靠岸
+	# 10) 航行（真实物理：RigidBody3D + 浮力 + 洋流 + 船帆 + 船舵 + 船锚 + 岛坡碰撞）
 	_reset_world()
-	for i in 90: _update_sailing(0.05, Vector2.ZERO)
-	if raft_pos.distance_to(Vector2.ZERO) < 1.0: fails.append("drift %s" % str(raft_pos))
+	await _wait_physics(110)
+	if raft_pos.distance_to(Vector2.ZERO) < 0.2: fails.append("drift %s" % str(raft_pos))
+	if absf(_raft_heave) > 0.6: fails.append("buoy heave %.2f" % _raft_heave)
 	_reset_world()
 	sail_open = true
-	for i in 60: _update_sailing(0.05, Vector2.ZERO)
+	await _wait_physics(240)
 	var sail_spd: float = raft_vel.length()
-	if sail_spd < 1.5: fails.append("sail speed %.2f" % sail_spd)
+	if sail_spd < 1.2: fails.append("sail speed %.2f" % sail_spd)
 	anchor_down = true
-	for i in 40: _update_sailing(0.05, Vector2.ZERO)
-	if raft_vel.length() > 0.05: fails.append("anchor %s" % str(raft_vel))
-	# 掌舵转向
-	anchor_down = false
-	steer_mode = true
-	var yaw0 := raft_yaw
-	for i in 20: _update_sailing(0.05, Vector2(1, 0))
-	if absf(raft_yaw - yaw0) < 0.1: fails.append("steer yaw")
-	steer_mode = false
-	# 行驶到小岛旁边即可直接走上岛（无按钮）
+	await _wait_physics(200)
+	if raft_vel.length() > 0.15: fails.append("anchor %s" % str(raft_vel))
 	anchor_down = false; sail_open = false
-	raft_pos = islands[0].world + Vector2(0.0, ISLAND_R * float(islands[0].scale) + 2.0)
-	raft_yaw = 0.0
-	_update_world_nodes()
-	_update_island_proximity()
-	if not island_docked or docked_idx != 0: fails.append("dock")
+	# 掌舵转向（物理力矩）
+	steer_mode = true
+	_test_steer = true
+	_steer_in = Vector2(1, 0)
+	var yaw0 := raft_yaw
+	await _wait_physics(100)
+	_steer_in = Vector2.ZERO
+	_test_steer = false
+	if absf(raft_yaw - yaw0) < 0.06: fails.append("steer yaw %.2f" % (raft_yaw - yaw0))
+	steer_mode = false
+	# 开船撞岛：真实碰撞体挡住木筏，不能穿进岛里
+	_reset_world()
+	anchor_down = false; sail_open = true
+	var sc0: float = float(islands[0].scale)
+	_teleport_raft(islands[0].world + Vector2(0.0, 6.0 * sc0 + 2.0 + 6.0), 0.0)
+	await _wait_physics(320)
+	var dcol: float = (raft_pos - islands[0].world).length()
+	if dcol < 5.4 * sc0: fails.append("island collision penetrated %.2f" % dcol)
+	sail_open = false; anchor_down = true
+	# 停在岛坡旁：从木筏边缘一步步走上沙滩（无按钮、无系统接管）
+	_teleport_raft(islands[0].world + Vector2(0.0, 6.1 * sc0 + 1.5), 0.0)
+	await _wait_physics(30)
+	anchor_down = true
+	await _wait_physics(60)
 	var ilp: Vector2 = _world_to_local(islands[0].world)
-	if not _walkable(ilp.x, ilp.y + 1.0): fails.append("island walkable")
-	# 从木筏边缘一步步走向小岛，验证没有缝隙挡住
-	var from_z: float = 1.0
+	var zcur := 1.0
 	var steps := 0
-	var zcur: float = from_z
 	while steps < 400 and zcur > ilp.y + 1.0:
 		var nz: float = zcur - 0.05
 		if _walkable(0.0, nz): zcur = nz
@@ -1866,16 +2011,20 @@ func _run_selftest() -> void:
 		steps += 1
 	if zcur > ilp.y + 1.0: fails.append("walk gap at z=%.2f" % zcur)
 	var before_i: int = inv.get("mango", 0) + inv.get("coconut", 0) + inv.get("potato", 0) + inv.get("beet", 0)
-	ppos = Vector3(island_node.position.x, DECK_Y + EYE_H, island_node.position.z + 1.5)
+	ppos = Vector3(ilp.x, DECK_Y + EYE_H, ilp.y + 1.5)
 	island_pick_cd = 0.0
 	on_interact_pressed()
-	ppos = Vector3(0.0, DECK_Y + EYE_H, 1.0)
 	var after_i: int = inv.get("mango", 0) + inv.get("coconut", 0) + inv.get("potato", 0) + inv.get("beet", 0)
 	if after_i <= before_i: fails.append("island pick")
-	# 驶离后自动解除登岛状态
-	raft_pos += Vector2(0.0, 80.0)
-	_update_island_proximity()
-	if island_docked or docked_idx >= 0: fails.append("leave island")
+	# 玩家站在岛上时，木筏漂走玩家留在原地（世界坐标固定）
+	anchor_down = false; sail_open = true
+	var ppos_before_w: Vector2 = _local_to_world(Vector2(ppos.x, ppos.z))
+	await _wait_physics(70)
+	var ppos_after_w: Vector2 = _local_to_world(Vector2(ppos.x, ppos.z))
+	if ppos_after_w.distance_to(ppos_before_w) > 0.6: fails.append("island player moved %.2f" % ppos_after_w.distance_to(ppos_before_w))
+	ppos = Vector3(0.0, DECK_Y + EYE_H, 1.0)
+	sail_open = false; anchor_down = true
+	_reset_world()
 	print("SELFTEST ", "PASS" if fails.is_empty() else "FAIL " + str(fails))
 	await get_tree().process_frame
 	get_tree().quit(0 if fails.is_empty() else 1)
@@ -1927,6 +2076,15 @@ func _run_buildtest() -> void:
 	on_build_select("purifier")
 	print("BT ui select mode=", build_mode != null, " cand_valid=", build_candidate.get("valid", false))
 	cancel_build()
+	_reset_world()
+	sail_open = true
+	await _wait_physics(150)
+	print("BT sail=", snappedf(raft_vel.length(), 0.01), " yaw=", snappedf(raft_yaw, 0.01), " heave=", snappedf(_raft_heave, 0.001), " pitch=", snappedf(_raft_pitch, 0.01), " roll=", snappedf(_raft_roll, 0.01))
+	steer_mode = true; _test_steer = true; _steer_in = Vector2(1, 0)
+	var y0 := raft_yaw
+	await _wait_physics(90)
+	print("BT steer dyaw=", snappedf(raft_yaw - y0, 0.01), " speed=", snappedf(raft_vel.length(), 0.01))
+	steer_mode = false; _test_steer = false; _steer_in = Vector2.ZERO; sail_open = false
 	# 验证转向时物资世界坐标不动
 	raft_pos = Vector2(10.0, 20.0); raft_yaw = 0.0; _debris_yaw = 0.0
 	remove_debris_all()

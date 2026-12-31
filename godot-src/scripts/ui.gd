@@ -297,7 +297,7 @@ func _build_hud() -> void:
 		touch_ui.add_child(btn_interact)
 	else:
 		# 桌面端：底部小字快捷键提示
-		var tip := _label("WASD 移动 · 左键 使用\nE 互动 · B 背包 · Esc 暂停\n1-4 切工具 · 靠岸抛锚", 12, Color(1, 0.95, 0.85, 0.78), 4)
+		var tip := _label("WASD 移动 · 左键 使用\nE 互动 · B 背包 · Esc 暂停\n1-4 切工具 · 开船靠岛", 12, Color(1, 0.95, 0.85, 0.78), 4)
 		tip.anchor_left = 0; tip.anchor_top = 0; tip.anchor_right = 0; tip.anchor_bottom = 0
 		tip.offset_left = 12; tip.offset_top = 10; tip.offset_right = 240; tip.offset_bottom = 70
 		tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
