@@ -1,12 +1,25 @@
 # 浮筏余生 · Raft 同人自制版
 
-一款仿 Raft 的 3D 海上木筏生存小游戏（Raft 同人，非官方；v2.3.4 起部分树木/石块/动物/净水器/船帆模型取自参考包 data.zip 的 Raft 原版网格）。
+一款仿 Raft 的 3D 海上木筏生存小游戏（Raft 同人，非官方；v2.3.6 起木筏地板/棕榈树/椰子/岩石/鲨鱼/钩爪/木矛/舵轮/锚/篝火/净水器/动物/船帆均使用 data.zip 中 Raft 原版网格与原版贴图）。
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - Godot 4 重制版在线试玩（Web）：https://qwertyuio12378.github.io/raft-fan/godot/
-- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.3.5.apk
+- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.3.6.apk
 - 旧版 three.js 网页版：https://qwertyuio12378.github.io/raft-fan/ ｜ 旧版 APK：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.5.1.apk
-- 版本：**v2.3.5（Godot 4.3 开源引擎重制 · Raft 原版贴图版）**，versionCode 19，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+- 版本：**v2.3.6（Godot 4.3 开源引擎重制 · Raft 原版模型+贴图版）**，versionCode 20，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+
+## v2.3.6 流式网格解码修复：Raft 原版模型+原版贴图全面接入
+
+- 修复 Unity 网格解码器（`decode2`）：支持 `m_StreamData` 流式网格（从 .resS 按 offset/size 读）、遍历全部顶点通道计算步长、多 stream 内联缓冲 16 字节对齐、UV 取第一个 index≥4 的通道——之前 UV 错乱/缺失的网格全部解码正确。
+- 新增 17 个 Raft 原版 glTF（`assets/raft/`）与 12 张原版 albedo 贴图（`assets/rafttex/`：palm/shark/hook/spear/wheel/anchor/campfire/foundation/purifier1/boulder/coconut/chicken），接入游戏：
+  - **木筏地板** → Raft `Foundation` 网格（随机 0/90/180/270° 旋转）
+  - **小岛** → 4 棵 Raft 棕榈树（远岛 2 棵）+ 每棵树下椰子；岩石换 `boulder`/`bigboulder` 原版网格贴图；鸡/山羊/羊驼换原版网格贴图
+  - **鲨鱼** → `SharkLow.001`（剔除自带木台面平面，不透明渲染，位置下调至只露背鳍）
+  - **手持工具** → 木矛 `WoodSpear.L`、钩爪 `Hook_Scrap`；**舵轮** → `wheel_stand` + 可旋转 `wheel`；**锚** → `anchor_stand` + `anchor`（收/抛锚上下移动保留）
+  - **烤架** → Raft `Campfire`（石圈篝火+吊锅，保留凹槽/余烬）；**净水器** → Raft `Simple Purifier`（`purifier1`，保留水位/余烬）
+  - **船帆**卷帆缩细
+- 仍未替换（参考包无对应网格）：收集网/鱼竿/锤子/漂浮物为程序化模型；UI 图标仍为自绘。
+- `--selftest` 通过；headless 导出 Web + Android APK。
 
 ## v2.3.5 Raft 原版 albedo 贴图贴到原版模型上（分卷续传解出 742 张贴图）
 

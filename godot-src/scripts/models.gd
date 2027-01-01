@@ -207,11 +207,17 @@ static func torus(parent: Node3D, R: float, tube: float, pos: Vector3, rot := Ve
 	parent.add_child(mi)
 	return mi
 
-# ---------------------------------------------------------------- 木筏地基
+# ---------------------------------------------------------------- 木筏地基（Raft 原版 Foundation 地块）
 static func make_tile(seed_v: int) -> Node3D:
 	var g := Node3D.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v * 7919 + 13
+	# Raft 原版地基（木板台面 + 木桶浮体，原网格 1.5m 见方 → ×4/3 正好 2m 一格，台面顶 y=0）
+	var m := raft_model("foundation", [M_RAFTTEX("foundation", 0.86, 0.0)], 2.0 / 1.5)
+	if m != null:
+		m.rotation.y = float(rng.randi() % 4) * PI * 0.5
+		g.add_child(m)
+		return g
 	var widths := [0.36, 0.33, 0.37, 0.32, 0.36]
 	var gap := 0.045
 	var total := 0.0
@@ -245,87 +251,43 @@ static func make_tile(seed_v: int) -> Node3D:
 		cyl(g, 0.27, 0.27, 0.07, Vector3(x, -0.47, 0), C_BLUE, Vector3.ZERO, 14, 0.0, 0.45)
 	return g
 
-# ---------------------------------------------------------------- 净水器
+# ---------------------------------------------------------------- 净水器（Raft 原版 Purifier1.001）
 static func make_purifier() -> Node3D:
 	var g := Node3D.new()
-	# Raft 原版「电动净水器」（data.zip 解出的 ElectricPurifier 网格）
-	var m := raft_model("purifier", [M_RAFTTEX("purifier", 0.5, 0.2)], 0.42)
+	var m := raft_model("purifier1", [M_RAFTTEX("purifier1", 0.78, 0.05)], 0.85)
 	if m != null:
-		m.position = Vector3(0.06, 0.32, 0.0)
 		g.add_child(m)
-	# 接水玻璃罐 + 水位指示（沿用 main.gd 的 Water 节点：scale.y 表示水量）
-	cyl(g, 0.125, 0.135, 0.36, Vector3(0.56, 0.18, 0.14), Color(0.75, 0.85, 0.9, 0.22), Vector3.ZERO, 14, 0.0, 0.2)
-	cyl(g, 0.135, 0.135, 0.035, Vector3(0.56, 0.37, 0.14), Color.WHITE, Vector3.ZERO, 14, 0.6, 0.4, M_METAL())
-	var water := cyl(g, 0.105, 0.115, 0.30, Vector3(0.56, 0.05, 0.14), Color(0.28, 0.58, 0.72, 0.85), Vector3.ZERO, 14, 0.0, 0.3)
+	# 储水箱里的净水（Water 节点：scale.y 表示水量）
+	var water := cyl(g, 0.085, 0.092, 0.20, Vector3(0.017, 0.03, 0.0), Color(0.28, 0.58, 0.72, 0.9), Vector3.ZERO, 14, 0.0, 0.25)
 	water.name = "Water"
 	water.scale = Vector3(1, 0.02, 1)
-	water.set_meta("base_pos", Vector3(0.56, 0.05, 0.14))
-	# 运行指示灯（沿用 Ember 节点）
-	var ember := box(g, Vector3(0.06, 0.05, 0.03), Vector3(-0.28, 0.5, 0.27), Color(1.0, 0.5, 0.18), Vector3.ZERO, 0.0, 1.0)
+	water.set_meta("base_pos", Vector3(0.017, 0.03, 0.0))
+	# 运行指示灯（Ember 节点）
+	var ember := box(g, Vector3(0.055, 0.035, 0.055), Vector3(0.02, 0.322, 0.19), Color(1.0, 0.5, 0.18), Vector3.ZERO, 0.0, 1.0)
 	ember.material_override = mat(Color(1.0, 0.5, 0.18), 1.0, 0.0, Color(1.0, 0.36, 0.08), 1.0, false, 2.2)
 	ember.name = "Ember"
 	ember.visible = false
 	return g
 
-# ---------------------------------------------------------------- 烤架
+# ---------------------------------------------------------------- 烤架（Raft 原版篝火烤架 campfire 1）
 static func make_grill() -> Node3D:
 	var g := Node3D.new()
-	var wood := M_WOOD()
-	var wood_dk := M_WOODDK()
-	var rope := M_ROPE()
-	var metal := M_METAL()
-	var legs := [[-0.4, -0.28, 0.05, 0.05], [0.4, -0.28, -0.05, 0.05], [-0.4, 0.28, 0.05, -0.05], [0.4, 0.28, -0.05, -0.05]]
-	for l in legs:
-		cyl(g, 0.032, 0.046, 0.78, Vector3(l[0], 0.38, l[1]), Color.WHITE, Vector3(l[3], 0, l[2]), 9, 0.0, 0.82, wood)
-	for y in [0.75, 0.22]:
-		var t := 0.07 if y > 0.5 else 0.055
-		for z in [-0.29, 0.29]:
-			box(g, Vector3(0.92, t, t), Vector3(0, y, z), Color.WHITE, Vector3.ZERO, 0, 0.82, wood)
-		for x in [-0.41, 0.41]:
-			box(g, Vector3(t, t, 0.64), Vector3(x, y, 0), Color.WHITE, Vector3.ZERO, 0, 0.82, wood)
-	box(g, Vector3(0.042, 0.66, 0.042), Vector3(-0.41, 0.48, -0.28), Color.WHITE, Vector3(0.72, 0, 0), 0, 0.82, wood_dk)
-	box(g, Vector3(0.042, 0.66, 0.042), Vector3(0.41, 0.48, 0.28), Color.WHITE, Vector3(-0.72, 0, 0), 0, 0.82, wood_dk)
-	for sx in [-0.42, 0.42]:
-		for sz in [-0.29, 0.29]:
-			cyl(g, 0.056, 0.056, 0.075, Vector3(sx, 0.73, sz), Color.WHITE, Vector3.ZERO, 10, 0.0, 0.9, rope)
-	# 右侧搁板
-	box(g, Vector3(0.24, 0.032, 0.56), Vector3(0.57, 0.56, 0), Color.WHITE, Vector3.ZERO, 0, 0.82, M_WOODLT())
-	# 石灶两圈
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 733
-	for i in 9:
-		var a := float(i) / 9.0 * TAU + 0.3
-		sph(g, 0.08 + rng.randf() * 0.025, Vector3(cos(a) * 0.3, 0.1 + rng.randf() * 0.02, sin(a) * 0.24), Color.WHITE, Vector3(1.2, 0.8, 1.05), 0.95, 7, M_STONE(0.8 + rng.randf() * 0.3))
-	for i in 6:
-		var a := float(i) / 6.0 * TAU + 0.8
-		sph(g, 0.055, Vector3(cos(a) * 0.21, 0.07, sin(a) * 0.16), Color.WHITE, Vector3(1.1, 0.8, 1.0), 0.95, 6, M_STONE(0.75 + rng.randf() * 0.2))
-	# 炭火床
-	box(g, Vector3(0.42, 0.05, 0.32), Vector3(0, 0.1, 0), Color(0.16, 0.13, 0.11), Vector3.ZERO, 0.0, 1.0)
-	for i in 6:
-		box(g, Vector3(0.055, 0.035, 0.045), Vector3(-0.15 + rng.randf() * 0.3, 0.14, -0.1 + rng.randf() * 0.2), Color(0.12, 0.1, 0.09), Vector3(rng.randf(), rng.randf() * 3, 0), 0.0, 1.0)
-	var ember := box(g, Vector3(0.3, 0.02, 0.2), Vector3(0, 0.145, 0), Color(1.0, 0.45, 0.12), Vector3.ZERO, 0.0, 1.0)
+	var m := raft_model("campfire", [M_RAFTTEX("campfire", 0.88, 0.0)], 1.0)
+	if m != null:
+		g.add_child(m)
+	# 炭火发光（Ember 节点）
+	var ember := box(g, Vector3(0.24, 0.03, 0.24), Vector3(0.03, 0.105, 0.0), Color(1.0, 0.45, 0.12), Vector3.ZERO, 0.0, 1.0)
 	ember.material_override = mat(Color(1.0, 0.45, 0.15), 1.0, 0.0, Color(1.0, 0.34, 0.06), 1.0, false, 2.4)
 	ember.name = "Ember"
 	ember.visible = false
-	# 炉框 + 烤网 + 提手
-	box(g, Vector3(0.92, 0.09, 0.66), Vector3(0, 0.67, 0), Color(0.3, 0.32, 0.34), Vector3.ZERO, 0.75, 0.38, metal)
-	for z in [-0.32, 0.32]:
-		box(g, Vector3(0.95, 0.055, 0.07), Vector3(0, 0.765, z), Color.WHITE, Vector3.ZERO, 0.75, 0.38, metal)
-	for x in [-0.46, 0.46]:
-		box(g, Vector3(0.07, 0.055, 0.66), Vector3(x, 0.765, 0), Color.WHITE, Vector3.ZERO, 0.75, 0.38, metal)
-	for i in 9:
-		box(g, Vector3(0.018, 0.016, 0.6), Vector3(-0.4 + i * 0.1, 0.762, 0), Color.WHITE, Vector3.ZERO, 0.75, 0.38, metal)
-	for i in 4:
-		box(g, Vector3(0.84, 0.014, 0.016), Vector3(0, 0.75, -0.21 + i * 0.14), Color.WHITE, Vector3.ZERO, 0.75, 0.38, metal)
-	cyl(g, 0.022, 0.022, 0.16, Vector3(0.56, 0.845, 0), Color.WHITE, Vector3(0, 0, PI * 0.5), 8, 0.0, 0.85, wood_dk)
-	cyl(g, 0.018, 0.018, 0.1, Vector3(0.5, 0.8, 0), Color.WHITE, Vector3.ZERO, 8, 0.75, 0.38, metal)
+	# 上方烤网上的三个烹饪位
 	var slots := Node3D.new()
 	slots.name = "Slots"
 	g.add_child(slots)
 	for i in 3:
 		var s := Node3D.new()
 		s.name = "Slot%d" % i
-		s.position = Vector3(-0.26 + i * 0.26, 0.82, 0)
+		s.position = Vector3(0.02, 0.63, -0.21 + i * 0.21)
 		slots.add_child(s)
 	return g
 
@@ -395,22 +357,14 @@ static func make_debris(type: String) -> Node3D:
 			box(g, Vector3(0.08, 0.62, 0.8), Vector3(0.22, 0.18, 0), Color.WHITE, Vector3.ZERO, 0, 0.82, M_WOOD())
 	return g
 
-# ---------------------------------------------------------------- 鲨鱼
+# ---------------------------------------------------------------- 鲨鱼（Raft 原版 SharkLow.001，已剔除脚下的木台面）
 static func make_shark() -> Node3D:
 	var g := Node3D.new()
-	var skin := tmat("rock", Color(0.55, 0.62, 0.68), 0.5, 0.0, Vector3(1.2, 1.2, 2.6), 0, false, 0.8)
-	var grey := Color(0.4, 0.45, 0.5)
-	var light := Color(0.78, 0.8, 0.8)
-	sph(g, 0.5, Vector3(0, 0, 0), grey, Vector3(1.0, 0.85, 3.0), 0.6, 16, skin)
-	sph(g, 0.42, Vector3(0, -0.12, 0.15), light, Vector3(0.95, 0.6, 2.2), 0.75, 12)
-	box(g, Vector3(0.08, 0.55, 0.5), Vector3(0, 0.55, -0.1), grey, Vector3(0.5, 0, 0), 0, 0.5, skin)
-	box(g, Vector3(0.08, 0.9, 0.55), Vector3(0, 0.15, -1.75), grey, Vector3(0.35, 0, 0), 0, 0.5, skin)
-	box(g, Vector3(0.08, 0.4, 0.35), Vector3(0, -0.2, -1.7), grey, Vector3(-0.5, 0, 0), 0, 0.5, skin)
-	for sx in [-1, 1]:
-		box(g, Vector3(0.75, 0.06, 0.36), Vector3(sx * 0.55, -0.15, 0.35), grey, Vector3(0, sx * 0.5, sx * -0.3), 0, 0.5, skin)
-	box(g, Vector3(0.34, 0.1, 0.2), Vector3(0, -0.2, 1.28), Color(0.62, 0.16, 0.16))
-	for i in 5:
-		box(g, Vector3(0.03, 0.07, 0.03), Vector3(-0.12 + i * 0.06, -0.14, 1.34), Color(0.95, 0.95, 0.92))
+	# 鼻尖朝 +z（与 main.gd 的 atan2(dir.x, dir.z) 朝向一致），背鳍露出水面
+	var m := raft_model("shark", [M_RAFTTEX("shark", 0.50, 0.0)], 2.4)
+	if m != null:
+		m.position = Vector3(0.0, -1.28, -1.2)
+		g.add_child(m)
 	return g
 
 # ---------------------------------------------------------------- 岛屿
@@ -433,23 +387,52 @@ static func make_island(seed_v := 5, lod := 0) -> Node3D:
 		tn.position = tree_pos[ti]
 		tn.rotation.y = rng.randf() * TAU
 		g.add_child(tn)
-	# 岩石：Raft 原版石块（SmallBoulder1）
+	# 岩石：Raft 原版石块（SmallBoulder1 + 原版岩石贴图）
 	var n_rock: int = 3 if lod == 0 else 1
 	for i in n_rock:
 		var a := rng.randf() * TAU
 		var r := 2.4 + rng.randf() * 1.3
-		var rk := raft_model("boulder", [M_STONE(0.9 + rng.randf() * 0.15)], 0.42 + rng.randf() * 0.22)
+		var rk := raft_model("boulder", [M_RAFTTEX("boulder", 0.92)], 0.42 + rng.randf() * 0.22)
 		if rk == null: continue
 		rk.position = Vector3(cos(a) * r, 0.5, sin(a) * r)
 		rk.rotation = Vector3((rng.randf() - 0.5) * 0.25, rng.randf() * TAU, (rng.randf() - 0.5) * 0.25)
 		g.add_child(rk)
+	# 大岩石：Raft 原版 BigBoulder1_Low
+	if lod == 0:
+		var bb := raft_model("bigboulder", [M_RAFTTEX("boulder", 0.88)], 0.22)
+		if bb != null:
+			bb.position = Vector3(-2.75, 0.74, -0.55)
+			bb.rotation.y = rng.randf() * TAU
+			g.add_child(bb)
+	# 椰子树：Raft 原版 Palmtree4（原版棕榈叶贴图）+ 树下椰子
+	var palm_pos := [Vector3(-2.2, 0.68, 1.15), Vector3(2.25, 0.68, 0.95), Vector3(0.55, 0.68, -2.35), Vector3(-1.85, 0.68, -1.55)]
+	var n_palm: int = 4 if lod == 0 else 2
+	for pi in n_palm:
+		var psc: float = (0.60 + rng.randf() * 0.16) if lod == 0 else (0.5 + rng.randf() * 0.08)
+		var pm := raft_model("palmtree", [M_RAFTTEX("palm", 0.88, 0.0, true, true)], psc)
+		if pm == null: continue
+		pm.position = palm_pos[pi]
+		pm.rotation = Vector3((rng.randf() - 0.5) * 0.12, rng.randf() * TAU, (rng.randf() - 0.5) * 0.12)
+		g.add_child(pm)
+		if lod == 0:
+			for ci in 2:
+				var co := raft_model("coconut", [M_RAFTTEX("coconut", 0.82)], 1.1)
+				if co == null: break
+				var ca := rng.randf() * TAU
+				co.position = palm_pos[pi] + Vector3(cos(ca) * 0.24, 0.26, sin(ca) * 0.24)
+				co.rotation.y = rng.randf() * TAU
+				g.add_child(co)
 	# 岛上动物：Raft 原版鸡 / 山羊 / 羊驼
 	if lod == 0:
 		var animals := ["chicken", "goat", "llama"]
 		var arng := RandomNumberGenerator.new()
 		arng.seed = seed_v * 31 + 7
 		var an_name: String = animals[arng.randi() % 3]
-		var an_mats: Array = [M_RAFTTEX("goat", 0.9)] if an_name == "goat" else [mat(Color(0.86, 0.8, 0.7), 0.9)]
+		var an_mats: Array = [mat(Color(0.86, 0.8, 0.7), 0.9)]
+		if an_name == "goat":
+			an_mats = [M_RAFTTEX("goat", 0.9)]
+		elif an_name == "chicken":
+			an_mats = [M_RAFTTEX("chicken", 0.85, 0.0, true)]
 		var an := raft_model(an_name, an_mats, 1.0)
 		if an != null:
 			var a2 := arng.randf() * TAU
@@ -473,13 +456,12 @@ static func make_hand_tool(tool: String) -> Node3D:
 	var metal := M_METAL()
 	match tool:
 		"hook":
-			cyl(g, 0.03, 0.032, 0.95, Vector3(0, 0.1, 0), Color.WHITE, Vector3.ZERO, 12, 0.0, 0.8, wood)
-			cyl(g, 0.055, 0.055, 0.08, Vector3(0, 0.42, 0), Color.WHITE, Vector3.ZERO, 12, 0.0, 0.9, rope)
-			cyl(g, 0.053, 0.053, 0.055, Vector3(0, 0.5, 0), Color.WHITE, Vector3.ZERO, 12, 0.0, 0.9, rope)
-			cyl(g, 0.022, 0.022, 0.34, Vector3(0, 0.62, 0), Color.WHITE, Vector3(0, 0, 1.2), 10, 0.8, 0.38, metal)
-			box(g, Vector3(0.05, 0.34, 0.05), Vector3(-0.16, 0.78, 0), Color.WHITE, Vector3(0, 0, -0.5), 0.8, 0.38, metal)
-			box(g, Vector3(0.22, 0.05, 0.05), Vector3(-0.28, 0.68, 0), Color.WHITE, Vector3(0, 0, 0.4), 0.8, 0.38, metal)
-			cyl(g, 0.0, 0.035, 0.12, Vector3(-0.34, 0.6, 0), Color.WHITE, Vector3(0, 0, 2.8), 8, 0.8, 0.38, metal)
+			# Raft 原版塑料钩爪（Hook_Scrap：木柄 + 绳 + 金属钩）
+			var hm := raft_model("hook_raft", [M_RAFTTEX("hook", 0.50, 0.30)], 2.15)
+			if hm != null:
+				hm.position = Vector3(0.05, -0.32, 0.0)
+				hm.rotation = Vector3(0.0, 0.0, 0.12)
+				g.add_child(hm)
 		"rod":
 			cyl(g, 0.014, 0.024, 1.5, Vector3(0, 0.4, 0), Color.WHITE, Vector3.ZERO, 9, 0.0, 0.8, wood)
 			cyl(g, 0.035, 0.035, 0.12, Vector3(0, -0.1, 0), Color.WHITE, Vector3.ZERO, 12, 0.0, 0.9, rope)
@@ -488,10 +470,11 @@ static func make_hand_tool(tool: String) -> Node3D:
 			cyl(g, 0.05, 0.05, 0.04, Vector3(0.06, 0.02, 0), Color.WHITE, Vector3(PI * 0.5, 0, 0), 10, 0.75, 0.38, metal)
 			cyl(g, 0.035, 0.035, 0.03, Vector3(0.06, 0.0, 0), Color.WHITE, Vector3(PI * 0.5, 0, 0), 10, 0.6, 0.4, wood_dk)
 		"spear":
-			cyl(g, 0.022, 0.026, 1.6, Vector3(0, 0.4, 0), Color.WHITE, Vector3.ZERO, 9, 0.0, 0.8, wood)
-			cyl(g, 0.03, 0.04, 0.2, Vector3(0, 1.28, 0), Color.WHITE, Vector3.ZERO, 8, 0.8, 0.38, metal)
-			cyl(g, 0.0, 0.05, 0.16, Vector3(0, 1.44, 0), Color.WHITE, Vector3.ZERO, 8, 0.8, 0.35, metal)
-			cyl(g, 0.04, 0.04, 0.12, Vector3(0, 1.12, 0), Color.WHITE, Vector3.ZERO, 12, 0.0, 0.9, rope)
+			# Raft 原版木矛（WoodSpear.L）
+			var sm := raft_model("spear", [M_RAFTTEX("spear", 0.82, 0.0)], 1.0)
+			if sm != null:
+				sm.position = Vector3(0.0, 0.36, 0.0)
+				g.add_child(sm)
 		"hammer":
 			cyl(g, 0.03, 0.035, 0.8, Vector3(0, 0.15, 0), Color.WHITE, Vector3.ZERO, 12, 0.0, 0.8, wood)
 			box(g, Vector3(0.34, 0.16, 0.16), Vector3(0, 0.58, 0), Color.WHITE, Vector3(0, 0, 0.0), 0, 0.82, M_WOOD())
@@ -512,80 +495,44 @@ static func make_sail() -> Node3D:
 		cloth.name = "Cloth"
 		cloth.visible = false
 		g.add_child(cloth)
-	# 收起时的卷帆
-	var roll := cyl(g, 0.082, 0.082, 1.94, Vector3(0, 0.68, 0.13), Color(0.9, 0.84, 0.7), Vector3(0, 0, PI * 0.5), 14, 0.0, 0.94)
+	# 收起时的卷帆（帆布卷，细一圈、米黄色，别像白管子）
+	var roll := cyl(g, 0.052, 0.052, 1.72, Vector3(0, 0.64, 0.11), Color(0.80, 0.72, 0.56), Vector3(0, 0, PI * 0.5), 12, 0.0, 0.94)
 	roll.name = "Roll"
 	return g
 
 static func make_wheel() -> Node3D:
 	var g := Node3D.new()
-	var wood := M_WOODDK()
-	var wood_lt := M_WOODLT()
-	var rope := M_ROPE()
-	var metal := M_METAL()
-	# 立柱底座
-	box(g, Vector3(0.42, 0.1, 0.42), Vector3(0, 0.05, 0), Color.WHITE, Vector3.ZERO, 0.0, 0.85, M_WOOD())
-	box(g, Vector3(0.14, 0.85, 0.14), Vector3(0, 0.52, 0.0), Color.WHITE, Vector3.ZERO, 0.0, 0.85, wood_lt)
-	cyl(g, 0.06, 0.06, 0.12, Vector3(0, 0.94, 0.0), Color.WHITE, Vector3.ZERO, 12, 0.0, 0.9, rope)
-	# 舵轮（绕 z 轴旋转的轮盘）
+	# Raft 原版舵轮总成：舵轮支架（SteeringWheel_Stand）+ 可旋转舵轮（SteeringWheel）
+	var wmat := M_RAFTTEX("wheel", 0.70, 0.25)
+	var sc := 0.62
+	var stand := raft_model("wheel_stand", [wmat], sc)
+	if stand != null:
+		stand.position = Vector3(0.125, 0.0, 0.232)
+		g.add_child(stand)
+	var pivot := Vector3(0.0, 0.127, -0.05)  # 舵轮轮缘圆心（网格局部坐标）
 	var wheel := Node3D.new()
 	wheel.name = "Wheel"
-	wheel.position = Vector3(0, 1.06, 0.12)
-	wheel.scale = Vector3(0.82, 0.82, 0.82)
-	var rim := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.27
-	tm.outer_radius = 0.33
-	tm.rings = 24
-	tm.ring_segments = 10
-	tm.material = wood
-	rim.mesh = tm
-	wheel.add_child(rim)
-	for i in 4:
-		box(wheel, Vector3(0.06, 0.62, 0.06), Vector3.ZERO, Color.WHITE, Vector3(0, 0, i * PI / 4.0), 0.0, 0.85, wood_lt)
-	cyl(wheel, 0.09, 0.09, 0.12, Vector3.ZERO, Color.WHITE, Vector3(PI * 0.5, 0, 0), 12, 0.7, 0.4, metal)
-	# 轮辐握把（小木柱头）
-	for i in 8:
-		var a: float = i * PI / 4.0
-		cyl(wheel, 0.035, 0.035, 0.09, Vector3(cos(a) * 0.35, sin(a) * 0.35, 0), Color.WHITE, Vector3(PI * 0.5, 0, 0), 8, 0.0, 0.85, wood_lt)
+	wheel.position = Vector3(0.125 + pivot.x * sc, pivot.y * sc, 0.232 + pivot.z * sc)
+	var wm := raft_model("wheel", [wmat], sc)
+	if wm != null:
+		wm.position = -pivot * sc
+		wheel.add_child(wm)
 	g.add_child(wheel)
 	return g
 
 static func make_anchor() -> Node3D:
 	var g := Node3D.new()
-	var wood := M_WOODDK()
-	var rope := M_ROPE()
-	var metal := M_METAL()
-	# 固定底座（绑绳的木桩）
-	box(g, Vector3(0.36, 0.12, 0.36), Vector3(0, 0.06, 0), Color.WHITE, Vector3.ZERO, 0.0, 0.85, M_WOOD())
-	cyl(g, 0.075, 0.09, 0.55, Vector3(0, 0.32, 0), Color.WHITE, Vector3.ZERO, 12, 0.0, 0.85, wood)
-	cyl(g, 0.095, 0.095, 0.09, Vector3(0, 0.5, 0), Color.WHITE, Vector3.ZERO, 12, 0.0, 0.9, rope)
-	# 锚（可升降：抛锚时下沉入水，起锚时挂在桩侧）
+	# Raft 原版锚架（anchor_Stand）+ 大锚（Anchor，可升降，挂在 Anchor 节点下）
+	var amat := M_RAFTTEX("anchor", 0.58, 0.35)
+	var stand := raft_model("anchor_stand", [amat], 0.30)
+	if stand != null:
+		g.add_child(stand)
 	var anchor := Node3D.new()
 	anchor.name = "Anchor"
-	anchor.position = Vector3(0, 0.82, 0.16)
-	anchor.rotation = Vector3(0.25, 0, 0)
-	# 锚杆
-	cyl(anchor, 0.035, 0.035, 0.78, Vector3(0, -0.2, 0), Color.WHITE, Vector3.ZERO, 10, 0.7, 0.42, metal)
-	# 顶部吊环
-	var ring := MeshInstance3D.new()
-	var rm := TorusMesh.new()
-	rm.inner_radius = 0.055
-	rm.outer_radius = 0.085
-	rm.rings = 14
-	rm.ring_segments = 8
-	rm.material = metal
-	ring.mesh = rm
-	ring.position = Vector3(0, 0.24, 0)
-	anchor.add_child(ring)
-	# 横杆
-	box(anchor, Vector3(0.42, 0.05, 0.05), Vector3(0, 0.02, 0), Color.WHITE, Vector3.ZERO, 0.7, 0.42, metal)
-	# 两侧弯爪
-	box(anchor, Vector3(0.07, 0.34, 0.07), Vector3(-0.2, -0.46, 0), Color.WHITE, Vector3(0, 0, 0.55), 0.7, 0.42, metal)
-	box(anchor, Vector3(0.07, 0.34, 0.07), Vector3(0.2, -0.46, 0), Color.WHITE, Vector3(0, 0, -0.55), 0.7, 0.42, metal)
-	box(anchor, Vector3(0.16, 0.07, 0.06), Vector3(-0.33, -0.6, 0), Color.WHITE, Vector3(0, 0, -0.5), 0.7, 0.42, metal)
-	box(anchor, Vector3(0.16, 0.07, 0.06), Vector3(0.33, -0.6, 0), Color.WHITE, Vector3(0, 0, 0.5), 0.7, 0.42, metal)
+	anchor.position = Vector3(0.03, 0.84, 0.05)
+	anchor.rotation = Vector3(0.10, 0.0, 0.0)
+	var am := raft_model("anchor", [amat], 0.42)
+	if am != null:
+		anchor.add_child(am)
 	g.add_child(anchor)
-	# 锚绳
-	cyl(g, 0.018, 0.018, 0.9, Vector3(0.02, 0.5, 0.08), Color(0.82, 0.76, 0.62), Vector3(0.2, 0, 0.05), 6, 0.0, 0.95)
 	return g
