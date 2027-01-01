@@ -1,12 +1,22 @@
 # 浮筏余生 · Raft 同人自制版
 
-一款仿 Raft 的 3D 海上木筏生存小游戏（Raft 同人，非官方；v2.3.6 起场景模型使用 data.zip 中 Raft 原版网格与原版贴图，v2.3.7 起物品图标/UI 皮肤/物品中文名/建筑锤/收集网/漂浮物也全部换成 Raft 原版素材，v2.3.8 起建筑结构/储物箱/种植盆/石斧与整套蓝图敲击建造流程也换成 Raft 原版体系）。
+一款仿 Raft 的 3D 海上木筏生存小游戏（Raft 同人，非官方；v2.3.6 起场景模型使用 data.zip 中 Raft 原版网格与原版贴图，v2.3.7 起物品图标/UI 皮肤/物品中文名/建筑锤/收集网/漂浮物也全部换成 Raft 原版素材，v2.3.8 起建筑结构/储物箱/种植盆/石斧与整套蓝图敲击建造流程也换成 Raft 原版体系，v2.3.9 起岛屿地形贴图与岛上植被/作物也换成 Raft 原版素材并改为按 E 采摘）。
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - Godot 4 重制版在线试玩（Web）：https://qwertyuio12378.github.io/raft-fan/godot/
-- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.3.8.apk
+- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.3.9.apk
 - 旧版 three.js 网页版：https://qwertyuio12378.github.io/raft-fan/ ｜ 旧版 APK：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.5.1.apk
-- 版本：**v2.3.8（Godot 4.3 开源引擎重制 · 原版图鉴与建筑互动版）**，versionCode 22，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+- 版本：**v2.3.9（Godot 4.3 开源引擎重制 · 原版岛屿植被与采摘版）**，versionCode 23，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+
+## v2.3.9 岛屿也用 Raft 原版素材：原版地形贴图 + 原版岛植物/灌木/金合欢 + 对准按 E 采摘
+
+- **岛屿地形换原版贴图**：沙滩用 Raft 原版 `HD99_Clean_Sand`（外圈干净沙滩 + 中圈暖沙），草地用 `GrassDirt_Mix` 草土混合贴图，uv 平铺
+- **岛上植被全部换 Raft 原版网格 + 原版 albedo**（从 data.zip 导出）：
+  - 可采摘植物：芒果树 `Mangotree`、香蕉丛 `Banana_Bush_1/2/3`、菠萝株 `Pineapple_Plant`、西瓜株 `Watermelon_Plant`、土豆株 `Potato.001`、甜菜根株 `BeetrootPlant`（叶卡 alpha 裁剪双面）
+  - 灌木 `SmallBush_1..5`（`CaravanIsland_Bushes` 贴图）替换原来的程序化球体灌木；新增金合欢 `AcaciaTree_Big1_LOD0`（原版 `AcaciaTree_Big1_Color`）
+  - 松树/白桦/椰子树/椰子/岩石/大石/动物保留 Raft 原版模型并重新布点避让新植物；远岛 `lod=1` 只保留少量
+- **岛上采摘改成对准植物按 E**：走到植物旁对准它按 E 采摘（提示条显示 `E 采摘：芒果/香蕉/菠萝/西瓜/土豆/甜菜`），植物消失、约 45 秒后重新长出来；芒果树有 40% 多结 1 个。去掉原来“站在岛上任意位置每 4 秒随机给一个物品”
+- `--selftest` 新增：找到 0 号岛的可采摘植物 → 站到它面前对准 → 按 E → 断言对应物品 +1 且植物消失 → 计时到点自动重生
 
 ## v2.3.8 补齐物品图鉴 + Raft 原版建筑互动流程（蓝图 → 敲击施工 → 石斧拆除）
 

@@ -410,43 +410,55 @@ static func make_island(seed_v := 5, lod := 0) -> Node3D:
 	var g := Node3D.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v
-	cyl(g, 5.0, 7.0, 1.4, Vector3(0, -0.35, 0), Color.WHITE, Vector3.ZERO, 30, 0.0, 0.96, M_SAND())
-	cyl(g, 3.4, 5.0, 0.5, Vector3(0, 0.42, 0), Color.WHITE, Vector3.ZERO, 28, 0.0, 0.96, tmat("sand", Color(0.93, 0.87, 0.76), 0.96, 0.0, Vector3(2.4, 2.4, 2.4)))
-	cyl(g, 2.2, 3.4, 0.35, Vector3(0, 0.72, 0), Color.WHITE, Vector3.ZERO, 26, 0.0, 0.96, tmat("ground", Color(0.84, 0.9, 0.68), 0.95, 0.0, Vector3(2.2, 2.2, 2.2)))
-	# 树：Raft 原版松树 / 白桦树（data.zip 的 PineTree_Small1 / BirchTree_Small1），近处 LOD0、远处 LOD1
-	var tree_pos := [Vector3(-1.3, 0.86, -0.8), Vector3(0.9, 0.86, -1.4), Vector3(1.6, 0.86, 0.6), Vector3(-0.4, 0.86, 1.2)]
-	var n_tree: int = 4 if lod == 0 else 2
-	for ti in n_tree:
+	# ---- 地形：全部换成 Raft 原版地形贴图（sand = HD99_Clean_Sand，grassdirt = GrassDirt_Mix，uv 平铺）
+	var m_sand := M_RAFTTEX("sand", 0.95)
+	m_sand.uv1_scale = Vector3(6.0, 1.5, 1.0)
+	cyl(g, 5.0, 7.0, 1.4, Vector3(0, -0.35, 0), Color.WHITE, Vector3.ZERO, 40, 0.0, 0.96, m_sand)
+	var m_sand2 := M_RAFTTEX("sand", 0.95, 0.0, false, false, Color(0.9, 0.86, 0.79))
+	m_sand2.uv1_scale = Vector3(5.0, 1.0, 1.0)
+	cyl(g, 3.4, 5.0, 0.5, Vector3(0, 0.42, 0), Color.WHITE, Vector3.ZERO, 36, 0.0, 0.96, m_sand2)
+	var m_grass := M_RAFTTEX("grassdirt", 0.95, 0.0, false, false, Color(0.76, 0.86, 0.6))
+	m_grass.uv1_scale = Vector3(3.0, 3.0, 1.0)
+	cyl(g, 2.2, 3.4, 0.35, Vector3(0, 0.72, 0), Color.WHITE, Vector3.ZERO, 32, 0.0, 0.96, m_grass)
+	# ---- 树：Raft 原版松树 / 白桦树各一棵（data.zip 的 PineTree_Small1 / BirchTree_Small1）
+	var tree_spots := [Vector3(-0.95, 0.86, -1.05), Vector3(0.98, 0.86, -1.0)]
+	for ti in tree_spots.size():
 		var is_pine: bool = (seed_v + ti) % 2 == 0
 		var tname: String = ("pinetree" if is_pine else "birchtree") + ("0" if lod == 0 else "1")
-		var tk: float = (0.72 if is_pine else 0.62) * (0.86 + rng.randf() * 0.28)
+		var tk: float = (0.6 if is_pine else 0.52) * (0.88 + rng.randf() * 0.22)
 		var tn := raft_model(tname, [M_BARK(), M_TREELEAF()], tk)
 		if tn == null: continue
-		tn.position = tree_pos[ti]
+		tn.position = tree_spots[ti]
 		tn.rotation.y = rng.randf() * TAU
 		g.add_child(tn)
-	# 岩石：Raft 原版石块（SmallBoulder1 + 原版岩石贴图）
+	# ---- 金合欢（Raft 原版 AcaciaTree_Big1_LOD0 + AcaciaTree_Big1_Color），放在岛后侧沙地
+	if lod == 0:
+		var ac := raft_model("mg_acacia", [M_RAFTTEX("acacia", 0.88, 0.0, true, true)], 0.34)
+		if ac != null:
+			ac.position = Vector3(0.15, 0.64, -2.62)
+			ac.rotation.y = rng.randf() * TAU
+			g.add_child(ac)
+	# ---- 岩石：Raft 原版石块（SmallBoulder1 + 原版岩石贴图）
+	var rock_spots := [[Vector3(-3.3, 0.5, 2.0), 0.42], [Vector3(3.32, 0.5, -1.1), 0.5], [Vector3(0.55, 0.42, 3.05), 0.3]]
 	var n_rock: int = 3 if lod == 0 else 1
 	for i in n_rock:
-		var a := rng.randf() * TAU
-		var r := 2.4 + rng.randf() * 1.3
-		var rk := raft_model("boulder", [M_RAFTTEX("boulder", 0.92)], 0.42 + rng.randf() * 0.22)
+		var rk := raft_model("boulder", [M_RAFTTEX("boulder", 0.92)], float(rock_spots[i][1]))
 		if rk == null: continue
-		rk.position = Vector3(cos(a) * r, 0.5, sin(a) * r)
+		rk.position = rock_spots[i][0]
 		rk.rotation = Vector3((rng.randf() - 0.5) * 0.25, rng.randf() * TAU, (rng.randf() - 0.5) * 0.25)
 		g.add_child(rk)
 	# 大岩石：Raft 原版 BigBoulder1_Low
 	if lod == 0:
-		var bb := raft_model("bigboulder", [M_RAFTTEX("boulder", 0.88)], 0.22)
+		var bb := raft_model("bigboulder", [M_RAFTTEX("boulder", 0.88)], 0.2)
 		if bb != null:
-			bb.position = Vector3(-2.75, 0.74, -0.55)
+			bb.position = Vector3(2.55, 0.62, 2.42)
 			bb.rotation.y = rng.randf() * TAU
 			g.add_child(bb)
-	# 椰子树：Raft 原版 Palmtree4（原版棕榈叶贴图）+ 树下椰子
-	var palm_pos := [Vector3(-2.2, 0.68, 1.15), Vector3(2.25, 0.68, 0.95), Vector3(0.55, 0.68, -2.35), Vector3(-1.85, 0.68, -1.55)]
+	# ---- 椰子树：Raft 原版 Palmtree4（原版棕榈叶贴图）长在沙滩外圈 + 树下椰子
+	var palm_pos := [Vector3(-3.15, 0.6, 0.95), Vector3(3.0, 0.6, 1.15), Vector3(0.75, 0.6, -3.05), Vector3(-2.8, 0.6, -1.62)]
 	var n_palm: int = 4 if lod == 0 else 2
 	for pi in n_palm:
-		var psc: float = (0.60 + rng.randf() * 0.16) if lod == 0 else (0.5 + rng.randf() * 0.08)
+		var psc: float = (0.58 + rng.randf() * 0.14) if lod == 0 else (0.52 + rng.randf() * 0.06)
 		var pm := raft_model("palmtree", [M_RAFTTEX("palm", 0.88, 0.0, true, true)], psc)
 		if pm == null: continue
 		pm.position = palm_pos[pi]
@@ -461,7 +473,44 @@ static func make_island(seed_v := 5, lod := 0) -> Node3D:
 				co.position = palm_pos[pi] + Vector3(cos(ca) * 0.24, 0.26, sin(ca) * 0.24)
 				co.rotation.y = rng.randf() * TAU
 				g.add_child(co)
-	# 岛上动物：Raft 原版鸡 / 山羊 / 羊驼
+	# ---- 可采摘的 Raft 原版岛植物：芒果树 / 香蕉丛 / 菠萝株 / 西瓜株 / 土豆株 / 甜菜根株
+	#      meta "pick" = 采摘得到的物品 id，走路上去对准按 E 即可采
+	var crop_mat := M_RAFTTEX("crop", 0.88, 0.0, true, true)
+	var veg_mat := M_RAFTTEX("veg", 0.88, 0.0, true, true)
+	var banana_mat := M_RAFTTEX("bamboo", 0.9, 0.0, true, true)
+	var picks := [
+		["mg_pineapple", "pineapple", 0.95, 0.66, Vector3(2.3, 0.0, 0.55)],
+		["mg_banana2", "banana", 0.5, 0.66, Vector3(2.05, 0.0, -1.55)],
+		["mg_potato", "potato", 1.1, 0.86, Vector3(-0.85, 0.0, 0.05)],
+		["mg_beetroot", "beet", 1.6, 0.86, Vector3(0.85, 0.0, 0.1)],
+		["mg_watermelon", "watermelon", 0.95, 0.86, Vector3(0.05, 0.0, 1.15)],
+		["mg_pineapple", "pineapple", 0.85, 0.66, Vector3(-1.62, 0.0, 1.5)],
+		["mg_mango", "mango", 0.62, 0.66, Vector3(-2.45, 0.0, -0.85)],
+		["mg_banana3", "banana", 0.5, 0.66, Vector3(-1.35, 0.0, -2.05)],
+	]
+	var n_pick: int = 8 if lod == 0 else 2
+	for pi2 in n_pick:
+		var pk: Array = picks[pi2]
+		var pname: String = String(pk[0])
+		var pmat: StandardMaterial3D = crop_mat
+		if pname == "mg_potato" or pname == "mg_beetroot": pmat = veg_mat
+		elif pname.begins_with("mg_banana"): pmat = banana_mat
+		var pn := raft_model(pname, [pmat], float(pk[2]))
+		if pn == null: continue
+		pn.position = Vector3(pk[4].x, float(pk[3]), pk[4].z)
+		pn.rotation.y = rng.randf() * TAU
+		pn.set_meta("pick", String(pk[1]))
+		g.add_child(pn)
+	# ---- 灌木：Raft 原版 SmallBush_1..5 网格 + 绿叶卡片材质（M_TREELEAF），点缀沙滩外圈
+	if lod == 0:
+		var bush_spots := [[Vector3(2.68, 0.5, -0.5), 1.3, 1], [Vector3(-2.55, 0.5, 1.85), 1.15, 2], [Vector3(-0.35, 0.5, 2.8), 1.05, 3], [Vector3(1.85, 0.5, 2.5), 1.2, 4]]
+		for bi in bush_spots.size():
+			var bn := raft_model("mg_smallbush%d" % int(bush_spots[bi][2]), [M_TREELEAF(Color(0.42, 0.62, 0.34))], float(bush_spots[bi][1]))
+			if bn == null: continue
+			bn.position = bush_spots[bi][0]
+			bn.rotation.y = rng.randf() * TAU
+			g.add_child(bn)
+	# ---- 岛上动物：Raft 原版鸡 / 山羊 / 羊驼
 	if lod == 0:
 		var animals := ["chicken", "goat", "llama"]
 		var arng := RandomNumberGenerator.new()
@@ -475,15 +524,9 @@ static func make_island(seed_v := 5, lod := 0) -> Node3D:
 		var an := raft_model(an_name, an_mats, 1.0)
 		if an != null:
 			var a2 := arng.randf() * TAU
-			an.position = Vector3(cos(a2) * 1.0, 0.86, sin(a2) * 1.0)
+			an.position = Vector3(cos(a2) * 1.6, 0.86, sin(a2) * 1.6)
 			an.rotation.y = arng.randf() * TAU
 			g.add_child(an)
-	# 灌木
-	var n_bush: int = 3 if lod == 0 else 0
-	for i in n_bush:
-		var a := rng.randf() * TAU
-		var r := 1.2 + rng.randf() * 1.4
-		sph(g, 0.35, Vector3(cos(a) * r, 0.98, sin(a) * r), Color.WHITE, Vector3(1.1, 0.7, 1.1), 0.9, 7, tmat("ground", Color(0.5, 0.72, 0.4), 0.92, 0.0, Vector3(1.6, 1.6, 1.6)))
 	return g
 
 # ---------------------------------------------------------------- 第一人称手持工具

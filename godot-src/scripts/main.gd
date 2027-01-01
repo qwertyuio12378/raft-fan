@@ -126,6 +126,7 @@ var build_rot := 0
 var blueprints: Array = []
 var bp_mat: StandardMaterial3D
 var palms: Array = []
+var island_picks: Array = []
 var storage_tile = null
 var _last_ui_sheet := -1
 var _last_ui_sig := ""
@@ -509,6 +510,8 @@ func _setup_islands() -> void:
 		for c in node.get_children():
 			if c.has_meta("palm"):
 				palms.append({"island": i, "node": c, "hits": 3, "dead": false})
+			elif c.has_meta("pick"):
+				island_picks.append({"island": i, "node": c, "loot": String(c.get_meta("pick")), "timer": 0.0, "dead": false})
 		# 小岛的真实碰撞体：带缓坡的凸包，木筏会被岛坡挡住/能顺着缓坡冲上沙滩
 		var body := StaticBody3D.new()
 		body.name = "IslandBody%d" % i
@@ -1042,6 +1045,10 @@ func start_new_game() -> void:
 		tr["dead"] = false
 		tr["hits"] = 3
 		if tr.node and is_instance_valid(tr.node): tr.node.visible = true
+	for pk in island_picks:
+		pk["dead"] = false
+		pk["timer"] = 0.0
+		if pk.node and is_instance_valid(pk.node): pk.node.visible = true
 	stats = {"water": 100.0, "food": 100.0, "health": 100.0}
 	tod = 8.5 / 24.0 * DAY_LEN
 	day = 1
@@ -1314,6 +1321,13 @@ func _update_playing(dt: float) -> void:
 	_update_build(dt)
 	# 岛采摘冷却
 	island_pick_cd = maxf(0.0, island_pick_cd - dt)
+	# 岛上植物采摘后重新长出来
+	for pk in island_picks:
+		if bool(pk.get("dead", false)):
+			pk.timer = float(pk.timer) - dt
+			if float(pk.timer) <= 0.0:
+				pk.dead = false
+				if pk.node and is_instance_valid(pk.node): pk.node.visible = true
 	# 自动存档
 	save_t += dt
 	if save_t > 15.0:
@@ -1356,6 +1370,40 @@ func _island_hit(x: float, z: float) -> int:
 		if dx * dx + dz * dz < rr * rr:
 			return i
 	return -1
+
+func _aim_island_plant():
+	if _on_raft(ppos.x, ppos.z): return null
+	var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var best = null
+	var best_d := 3.2
+	for pk in island_picks:
+		if bool(pk.get("dead", false)): continue
+		var n: Node3D = pk.node
+		if not is_instance_valid(n) or not n.visible: continue
+		var inode: Node3D = islands[int(pk.island)].node
+		var gp: Vector3 = inode.position + n.position * inode.scale
+		var v := Vector3(gp.x - ppos.x, 0.0, gp.z - ppos.z)
+		var d := v.length()
+		if d > 3.2 or d < 0.01: continue
+		if d > 1.15 and v.normalized().dot(fwd) < 0.35: continue
+		if d < best_d:
+			best_d = d
+			best = pk
+	return best
+
+func _pick_island_plant(pk) -> void:
+	var id: String = String(pk.loot)
+	var got: int = 1
+	_give(id, got)
+	pk.dead = true
+	pk.timer = 45.0
+	if pk.node and is_instance_valid(pk.node): pk.node.visible = false
+	swing = 1.0
+	var msg := "采摘了：%s" % G.ITEMS[id].name
+	if id == "mango" and rng.randf() < 0.4:
+		_give("mango", 1)
+		msg += " ×2"
+	ui.toast(msg + "（过一会儿会重新长出来）")
 
 func _ground_height(x: float, z: float) -> float:
 	var gx := int(floor((x + 1.0) / TILE + 0.5))
@@ -1605,13 +1653,12 @@ func on_interact_pressed() -> void:
 				else:
 					ui.toast("收集网还没网到东西")
 				return
-	# 2) 小岛采摘（站在岛上任意位置）
-	if island_pick_cd <= 0.0 and not _on_raft(ppos.x, ppos.z) and _island_hit(ppos.x, ppos.z) >= 0:
-		var pick: String = G.ISLAND_LOOT[rng.randi() % G.ISLAND_LOOT.size()]
-		inv[pick] = inv.get(pick, 0) + 1
-		island_pick_cd = 4.0
-		ui.toast("在岛上找到：%s" % G.ITEMS[pick].name)
-		return
+	# 2) 小岛采摘：对准岛上的原版植物按 E（芒果树/香蕉丛/菠萝株/西瓜株/土豆株/甜菜根株）
+	if not _on_raft(ppos.x, ppos.z):
+		var pk = _aim_island_plant()
+		if pk != null:
+			_pick_island_plant(pk)
+			return
 
 func _burn_fuel(st, amount: float) -> bool:
 	for fid in G.FUEL_ITEMS:
@@ -2551,6 +2598,8 @@ func _sync_ui() -> void:
 				pr = "E  " + String(nav_names[nt])
 			elif drp != null:
 				pr = "E  " + ("关上木门" if bool(drp.e.get("door_open", false)) else "打开木门")
+			elif _aim_island_plant() != null:
+				pr = "E  采摘：%s" % G.ITEMS[String(_aim_island_plant().loot)].name
 			elif target_struct != null:
 				var nm: String = String({"purifier": "使用净水器", "grill": "使用烤架", "net": "收取收集网", "storage": "打开储物箱", "cropplot": ("收获作物" if float(target_struct.structure.get("g", 0.0)) >= 1.0 else ("种下作物" if String(target_struct.structure.get("plant", "")) == "" else "查看生长"))}.get(target_struct.structure.type, "互动"))
 				pr = "E  " + nm
@@ -2932,14 +2981,38 @@ func _run_selftest() -> void:
 		else: break
 		steps += 1
 	if zcur > ilp.y + 1.0: fails.append("walk gap at z=%.2f" % zcur)
-	var before_i := 0
-	for li in G.ISLAND_LOOT: before_i += int(inv.get(li, 0))
-	ppos = Vector3(ilp.x, DECK_Y + EYE_H, ilp.y + 1.5)
-	island_pick_cd = 0.0
-	on_interact_pressed()
-	var after_i := 0
-	for li in G.ISLAND_LOOT: after_i += int(inv.get(li, 0))
-	if after_i <= before_i: fails.append("island pick")
+	var pk0 = null
+	var before_cnt := {}
+	for p in island_picks:
+		if int(p.island) == 0 and not bool(p.dead):
+			if pk0 == null: pk0 = p
+			var lid0: String = String(p.loot)
+			before_cnt[lid0] = int(inv.get(lid0, 0))
+	if pk0 == null:
+		fails.append("no island plant")
+	else:
+		var pc: Vector2 = ilp + Vector2(pk0.node.position.x, pk0.node.position.z) * sc0
+		var ddir: Vector2 = (pc - ilp).normalized()
+		ppos = Vector3(pc.x - ddir.x * 1.5, DECK_Y + EYE_H, pc.y - ddir.y * 1.5)
+		yaw = atan2(-ddir.x, -ddir.y)
+		pitch = -0.4
+		on_interact_pressed()
+		var got_pk = null
+		for p in island_picks:
+			if int(p.island) == 0 and bool(p.dead): got_pk = p; break
+		if got_pk == null:
+			fails.append("island plant not harvested")
+		else:
+			var lid2: String = String(got_pk.loot)
+			var gain: int = int(inv.get(lid2, 0)) - int(before_cnt.get(lid2, 0))
+			if gain < 1: fails.append("island pick")
+			if got_pk.node.visible: fails.append("island plant still visible")
+			got_pk.timer = 0.005
+			for _rf in 60:
+				await get_tree().process_frame
+				if not bool(got_pk.dead): break
+			if bool(got_pk.dead): fails.append("island plant respawn")
+			if got_pk.node and not got_pk.node.visible: fails.append("island plant hidden after respawn")
 	# 玩家站在岛上时，木筏漂走玩家留在原地（世界坐标固定）
 	anchor_down = false; sail_open = true
 	var ppos_before_w: Vector2 = _local_to_world(Vector2(ppos.x, ppos.z))
