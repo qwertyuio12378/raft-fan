@@ -4,9 +4,20 @@
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - Godot 4 重制版在线试玩（Web）：https://qwertyuio12378.github.io/raft-fan/godot/
-- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.3.4.apk
+- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.3.5.apk
 - 旧版 three.js 网页版：https://qwertyuio12378.github.io/raft-fan/ ｜ 旧版 APK：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.5.1.apk
-- 版本：**v2.3.4（Godot 4.3 开源引擎重制 · Raft 原版模型接入版）**，versionCode 18，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+- 版本：**v2.3.5（Godot 4.3 开源引擎重制 · Raft 原版贴图版）**，versionCode 19，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+
+## v2.3.5 Raft 原版 albedo 贴图贴到原版模型上（分卷续传解出 742 张贴图）
+
+- 用户补传分卷后重新拼接解包（data.unity3d 已解出 130.6MB / 1.03GB，sharedassets0.assets.resS 拿到前 208MB），Texture2D 可读出 **742 张**（之前只有 37 张）。
+- 已把与现有 Raft 原版网格 UV 对应的 albedo 贴图接上（`assets/rafttex/`，`M_RAFTTEX` 材质）：
+  - 电动净水器 → `ElectricPurifier_AlbedoTransparency`（蓝灰机身/水箱写实贴图）
+  - 船帆帆布 → `Sail_AlbedoTransparency`（帆布拼缝纹理，双面 + alpha 裁切）
+  - 山羊 → `Goat_Low_DefaultMaterial_AlbedoTransparency`
+- 松树/白桦的 `*_Color` 贴图与网格 UV 不匹配（Raft 靠调色板着色），继续用染色材质。
+- 还取不到（在 resS 208MB 之后 / 后续分卷里）：所有 streamed 网格（棕榈树、建筑块、鲨鱼、钩爪、木矛、锚、舵轮、篝火、椰子…）、其余贴图（含 ItemIcons 物品图标图集、BuildingIcon 建筑图标等，已解出 PNG 待网格到齐后一起用）。
+- `--selftest` 通过。
 
 ## v2.3.4 其余美术也换成 Raft 原版模型（data.zip 解包的内联网格）
 

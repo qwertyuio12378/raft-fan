@@ -126,6 +126,22 @@ static func raft_model(sname: String, mats: Array = [], scl := 1.0) -> Node3D:
 static func M_TREELEAF(tint := Color(0.28, 0.5, 0.28)) -> StandardMaterial3D:
 	return tmat("ground", tint, 0.88, 0.0, Vector3(2.2, 2.2, 1), 0, true, 1.2)
 
+# Raft 原版 albedo 贴图材质（贴图从 data.zip 解出的 Texture2D 转 PNG，UV 与 glTF 网格一一对应）
+static func M_RAFTTEX(tname: String, rough := 0.85, metal := 0.0, double_side := false, scissor := false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	var p := "res://assets/rafttex/%s.png" % tname
+	if ResourceLoader.exists(p): m.albedo_texture = load(p)
+	m.albedo_color = Color.WHITE
+	m.roughness = rough
+	m.metallic = metal
+	m.metallic_specular = 0.45
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if double_side: m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if scissor:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.alpha_scissor_threshold = 0.5
+	return m
+
 static func box(parent: Node3D, size: Vector3, pos: Vector3, col: Color, rot := Vector3.ZERO, metal := 0.0, rough := 0.82, mo: StandardMaterial3D = null) -> MeshInstance3D:
 	var m := BoxMesh.new()
 	m.size = size
@@ -233,7 +249,7 @@ static func make_tile(seed_v: int) -> Node3D:
 static func make_purifier() -> Node3D:
 	var g := Node3D.new()
 	# Raft 原版「电动净水器」（data.zip 解出的 ElectricPurifier 网格）
-	var m := raft_model("purifier", [tmat("metal", Color(0.82, 0.85, 0.88), 0.5, 0.2)], 0.42)
+	var m := raft_model("purifier", [M_RAFTTEX("purifier", 0.5, 0.2)], 0.42)
 	if m != null:
 		m.position = Vector3(0.06, 0.32, 0.0)
 		g.add_child(m)
@@ -432,7 +448,9 @@ static func make_island(seed_v := 5, lod := 0) -> Node3D:
 		var animals := ["chicken", "goat", "llama"]
 		var arng := RandomNumberGenerator.new()
 		arng.seed = seed_v * 31 + 7
-		var an := raft_model(animals[arng.randi() % 3], [mat(Color(0.86, 0.8, 0.7), 0.9)], 1.0)
+		var an_name: String = animals[arng.randi() % 3]
+		var an_mats: Array = [M_RAFTTEX("goat", 0.9)] if an_name == "goat" else [mat(Color(0.86, 0.8, 0.7), 0.9)]
+		var an := raft_model(an_name, an_mats, 1.0)
 		if an != null:
 			var a2 := arng.randf() * TAU
 			an.position = Vector3(cos(a2) * 1.0, 0.86, sin(a2) * 1.0)
@@ -489,7 +507,7 @@ static func make_sail() -> Node3D:
 	var frame := raft_model("sail_frame", [tmat("wood", Color(0.88, 0.8, 0.68), 0.86, 0.0, Vector3(1.5, 1.5, 1))], 0.5)
 	if frame != null:
 		g.add_child(frame)
-	var cloth := raft_model("sail_cloth", [mat(Color(0.93, 0.87, 0.72), 0.94, 0.0, Color(0, 0, 0), 1.0, true)], 0.5)
+	var cloth := raft_model("sail_cloth", [M_RAFTTEX("sail", 0.94, 0.0, true, true)], 0.5)
 	if cloth != null:
 		cloth.name = "Cloth"
 		cloth.visible = false
