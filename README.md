@@ -4,9 +4,19 @@
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - Godot 4 重制版在线试玩（Web）：https://qwertyuio12378.github.io/raft-fan/godot/
-- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.3.9.apk
+- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.3.10.apk
 - 旧版 three.js 网页版：https://qwertyuio12378.github.io/raft-fan/ ｜ 旧版 APK：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.5.1.apk
-- 版本：**v2.3.9（Godot 4.3 开源引擎重制 · 原版岛屿植被与采摘版）**，versionCode 23，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+- 版本：**v2.3.10（Godot 4.3 开源引擎重制 · 原版岛屿地形版）**，versionCode 24，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+
+## v2.3.10 岛屿地形换成 Raft 原版 TerrainData：真实高度场 + 原版 6 层地表（草/土/岩/沙）三向投影
+
+- **地形数据来自 data.zip 的 Unity TerrainData**（`sharedassets14/18/19/20.assets` 即 `Landmark_Small#1/#5/#6/#7` 四座小岛）：
+  - **高度场**：513² 原版高度图（`m_Heightmap` × `m_Scale`，还原到海平面米）重采样成 97×97 高度图（`assets/rafttex/isl{0..3}_hm.png`），运行时双线性采样；岛上行走/上下车/游泳判定全部改读真实高度（`Models.terr_h` + `_island_ground`），不再是圆柱+斜坡
+  - **地表材质**：原版 `SplatAlpha`（草/土/岩石/沙 4 层权重，烘焙为 `isl{0..3}_splat.png`）+ 原版 4 张 MicroSplat 层贴图（`terrlay_grass/dirt/rock_stylized/clean_sand`，TileSize 2.0×2.4 保持原版密度）；自写 `scripts/terrain.gdshader` 做**三向投影**（水平面按 XZ、崖壁按 ZY/XY），崖壁不再被竖着拉花，水下自动压暗变湿
+  - **网格**：`Models.terrain_mesh(variant, lod)` 由高度图生成 ArrayMesh（近岛 97² 顶点、远岛 49²，法线中心差分），岛半径 19.1–28.7 原版米按 `7×def.scale` 等比缩放，峰高 3–4.5m 的真实沙滩/草坡/岩脊起伏
+- **8 座岛轮换 4 套原版地形变体**（按观感排序 [绿洲/泻湖、环礁、月牙、岩岛]），凸包碰撞体按新岸线重新收窄（0.93/0.84/0.68/0.38×k），可顺坡冲上沙滩
+- **岛上植被全部改为按真实地形落点**：手写 `_find_spot`（螺旋搜索，满足最小高度/坡度/间距）与 `_shore_spot`（沿方向找最外侧岸线）动态摆放原版棕榈树/椰子/松树/白桦/金合欢/岩石/灌木/动物/可采植物，不再用固定坐标；采摘/瞄准/提示逻辑不变（对准按 E，45s 重生）
+- `--selftest` 新增真实地形断言（`terr_h` 中心高度、`_island_ground` 站立高度）并通过；Web + Android 双端导出（APK 65,213,317 字节，versionCode 24）
 
 ## v2.3.9 岛屿也用 Raft 原版素材：原版地形贴图 + 原版岛植物/灌木/金合欢 + 对准按 E 采摘
 

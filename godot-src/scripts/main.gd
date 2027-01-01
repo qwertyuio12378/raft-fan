@@ -502,17 +502,19 @@ func _setup_camera() -> void:
 func _setup_islands() -> void:
 	for i in ISLAND_DEFS.size():
 		var def: Array = ISLAND_DEFS[i]
-		var node := Models.make_island(11 + i * 7, 0 if i < 4 else 1)
+		var v: int = [2, 3, 1, 0][i % 4]   # 按观感排序：先绿洲/沙滩型，岩岛放后面
+		var node := Models.make_island(11 + i * 7, 0 if i < 4 else 1, v)
 		var sc: float = def[1]
-		node.scale = Vector3(sc, sc, sc)
+		var k: float = 7.0 * sc
+		node.scale = Vector3(k, k, k)
 		add_child(node)
-		islands.append({"node": node, "world": def[0], "scale": sc, "name": def[2]})
+		islands.append({"node": node, "world": def[0], "scale": sc, "variant": v, "name": def[2]})
 		for c in node.get_children():
 			if c.has_meta("palm"):
 				palms.append({"island": i, "node": c, "hits": 3, "dead": false})
 			elif c.has_meta("pick"):
 				island_picks.append({"island": i, "node": c, "loot": String(c.get_meta("pick")), "timer": 0.0, "dead": false})
-		# 小岛的真实碰撞体：带缓坡的凸包，木筏会被岛坡挡住/能顺着缓坡冲上沙滩
+		# 小岛的真实碰撞体：带缓坡的凸包（按原版岛地形缩放），木筏会被岛坡挡住/能顺着缓坡冲上沙滩
 		var body := StaticBody3D.new()
 		body.name = "IslandBody%d" % i
 		body.collision_layer = 2
@@ -521,8 +523,8 @@ func _setup_islands() -> void:
 		add_child(body)
 		var cshape := ConvexPolygonShape3D.new()
 		var pts := PackedVector3Array()
-		for rg in [[6.3, -0.6], [5.7, -0.05], [4.7, 0.28], [2.6, 0.55]]:
-			var rad: float = float(rg[0]) * sc
+		for rg in [[0.93, -0.6], [0.84, -0.05], [0.68, 0.28], [0.38, 0.55]]:
+			var rad: float = float(rg[0]) * k
 			var ry: float = float(rg[1])
 			for j in 12:
 				var ang := float(j) / 12.0 * TAU
@@ -1358,16 +1360,17 @@ func _walkable(x: float, z: float) -> bool:
 	# 木筏之外：小岛沙滩或大海，全部可去（走出木筏边缘即落水游泳）
 	return true
 
-func _island_walk_r(i: int) -> float:
-	return ISLAND_R * float(islands[i].scale) + 1.5
+# 岛上某点（raft 本地坐标）的原版地形高度：世界米（海面=0）
+func _island_ground(i: int, x: float, z: float) -> float:
+	var l := _world_to_local(islands[i].world)
+	var k := 7.0 * float(islands[i].scale)
+	var v: int = int(islands[i].variant)
+	var hn: float = Models.terr_h(v, (x - l.x) / k, (z - l.y) / k)
+	return hn / float(Models.TERR_R[v]) * k
 
 func _island_hit(x: float, z: float) -> int:
 	for i in islands.size():
-		var l := _world_to_local(islands[i].world)
-		var rr: float = _island_walk_r(i)
-		var dx: float = x - l.x
-		var dz: float = z - l.y
-		if dx * dx + dz * dz < rr * rr:
+		if _island_ground(i, x, z) > 0.08:
 			return i
 	return -1
 
@@ -1412,10 +1415,7 @@ func _ground_height(x: float, z: float) -> float:
 		return DECK_Y
 	var ii := _island_hit(x, z)
 	if ii >= 0:
-		var li := _world_to_local(islands[ii].world)
-		var d: float = Vector2(x - li.x, z - li.y).length()
-		var rr: float = _island_walk_r(ii)
-		return 0.28 + clampf((rr - d) * 0.13, 0.0, 0.6)
+		return maxf(0.08, _island_ground(ii, x, z))
 	# 海面：游泳浮在水面，眼睛贴着波面随浪起伏
 	var wp := _local_to_world(Vector2(x, z))
 	return wave_h(wp.x, wp.y, time) - 1.32
@@ -2962,17 +2962,21 @@ func _run_selftest() -> void:
 	_reset_world()
 	anchor_down = false; sail_open = true
 	var sc0: float = float(islands[0].scale)
-	_teleport_raft(islands[0].world + Vector2(0.0, 6.0 * sc0 + 2.0 + 6.0), 0.0)
+	var k0: float = 7.0 * sc0
+	_teleport_raft(islands[0].world + Vector2(0.0, 2.2 * k0), 0.0)
 	await _wait_physics(320)
 	var dcol: float = (raft_pos - islands[0].world).length()
-	if dcol < 5.4 * sc0: fails.append("island collision penetrated %.2f" % dcol)
+	if dcol < 0.8 * k0: fails.append("island collision penetrated %.2f" % dcol)
 	sail_open = false; anchor_down = true
 	# 停在岛坡旁：从木筏边缘一步步走上沙滩（无按钮、无系统接管）
-	_teleport_raft(islands[0].world + Vector2(0.0, 6.1 * sc0 + 1.5), 0.0)
+	_teleport_raft(islands[0].world + Vector2(0.0, 1.5 * k0), 0.0)
 	await _wait_physics(30)
 	anchor_down = true
 	await _wait_physics(60)
 	var ilp: Vector2 = _world_to_local(islands[0].world)
+	var th0: float = Models.terr_h(int(islands[0].variant), 0.0, 0.0)
+	if th0 < 0.5: fails.append("terrain height %.2f" % th0)
+	if _island_ground(0, ilp.x, ilp.y) < 0.3: fails.append("terrain ground %.2f" % _island_ground(0, ilp.x, ilp.y))
 	var zcur := 1.0
 	var steps := 0
 	while steps < 400 and zcur > ilp.y + 1.0:
@@ -2991,7 +2995,8 @@ func _run_selftest() -> void:
 	if pk0 == null:
 		fails.append("no island plant")
 	else:
-		var pc: Vector2 = ilp + Vector2(pk0.node.position.x, pk0.node.position.z) * sc0
+		var inode0: Node3D = islands[0].node
+		var pc: Vector2 = ilp + Vector2(pk0.node.position.x, pk0.node.position.z) * inode0.scale.x
 		var ddir: Vector2 = (pc - ilp).normalized()
 		ppos = Vector3(pc.x - ddir.x * 1.5, DECK_Y + EYE_H, pc.y - ddir.y * 1.5)
 		yaw = atan2(-ddir.x, -ddir.y)
