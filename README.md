@@ -1,12 +1,20 @@
 # 浮筏余生 · Raft 同人自制版
 
-一款仿 Raft 的 3D 海上木筏生存小游戏（Raft 同人，非官方；v2.3.6 起木筏地板/棕榈树/椰子/岩石/鲨鱼/钩爪/木矛/舵轮/锚/篝火/净水器/动物/船帆均使用 data.zip 中 Raft 原版网格与原版贴图）。
+一款仿 Raft 的 3D 海上木筏生存小游戏（Raft 同人，非官方；v2.3.6 起场景模型使用 data.zip 中 Raft 原版网格与原版贴图，v2.3.7 起物品图标/UI 皮肤/物品中文名/建筑锤/收集网/漂浮物也全部换成 Raft 原版素材）。
 一根钩爪、一块木筏，在无尽之海上活下去：打捞物资、扩建木筏、净化淡水、烤熟食物、赶走鲨鱼，登上小岛。
 
 - Godot 4 重制版在线试玩（Web）：https://qwertyuio12378.github.io/raft-fan/godot/
-- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.3.6.apk
+- Godot 4 重制版 Android 安装包：https://qwertyuio12378.github.io/raft-fan/raft-fan-godot-v2.3.7.apk
 - 旧版 three.js 网页版：https://qwertyuio12378.github.io/raft-fan/ ｜ 旧版 APK：https://qwertyuio12378.github.io/raft-fan/raft-fan-v1.5.1.apk
-- 版本：**v2.3.6（Godot 4.3 开源引擎重制 · Raft 原版模型+贴图版）**，versionCode 20，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+- 版本：**v2.3.7（Godot 4.3 开源引擎重制 · Raft 原版素材全套版）**，versionCode 21，包名 `com.raftfan.survival`，Android 7.0+，横屏，完全离线；旧版 v1.5.1 保留
+
+## v2.3.7 全套换 Raft 原版素材：原版图标 + 原版 UI 皮肤 + 官方物品名 + 建筑锤/收集网/漂浮物
+
+- **物品 / 工具 / 建筑图标**：全部换成 Raft 原版 `ItemIcons` 图集（4096²，32×32 格）切片 + `BuildingIcon_Foundation`，共 25 个图标（木板/废金属/棕榈叶/石头/绳子/生鱼/烤鱼/土豆/甜菜根/芒果/椰子/鲨鱼肉/淡水/钩子/钓鱼竿/木矛/建筑锤/净水器/烤架/收集网/地基等），背包/制作/建造/快捷栏/手持提示全部生效。
+- **UI 皮肤**：改用 Raft 原版 UI 贴图（`assets/raftui/`，18 张）——快捷栏与背包用 `ItemBG_Frame` 槽位框，制作/建造/暂停/帮助/死亡/主菜单面板用 `MenuBackground_9Slice`，制作按钮用 `CraftButtonNormal/Highlighted/Disabled`，右上按钮用 `ButtonMenu/ButtonOptions`，主菜单加 `Splash_Background` 全屏背景 + `Raft_Logo_White` 标志。
+- **物品中文名改 Raft 官方译名**：废金属、生鲱鱼、烤鲱鱼、甜菜根、烤甜菜根、钩子、钓鱼竿、建筑锤、简易净水器、简易烤架、地基。
+- **新增原版模型**：收集网 `ItemNet`、建筑锤 `Tools_Hammer`（第一人称手持）、漂浮物 `FL_Plank1`（木板）/`Plastic2`（塑料）/`Thatch1`（棕榈叶）/`Scrap1`（废金属）/`Barrel`（桶）/`Crate`（木箱），配套原版贴图 `ItemNet`/`Hammer`/`DetailPlank`/`PlasticScrapThatchBarrels`。
+- `--selftest` 通过；headless 导出 Web + Android APK。
 
 ## v2.3.6 流式网格解码修复：Raft 原版模型+原版贴图全面接入
 

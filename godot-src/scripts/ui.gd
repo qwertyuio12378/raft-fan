@@ -138,6 +138,46 @@ func _sb(bg: Color, border := C_WOOD_DARK, bw := 2, radius := 5, pad := 0) -> St
 		s.content_margin_left = 4; s.content_margin_right = 4; s.content_margin_top = 2; s.content_margin_bottom = 2
 	return s
 
+var _tex_cache := {}
+
+func _tex(tex_name: String) -> Texture2D:
+	if _tex_cache.has(tex_name): return _tex_cache[tex_name]
+	var p := "res://assets/raftui/%s.png" % tex_name
+	var t: Texture2D = load(p) if ResourceLoader.exists(p) else null
+	_tex_cache[tex_name] = t
+	return t
+
+func _sbt(tex_name: String, ml := 24, mt := 24, mr := 24, mb := 24, pad := 0, mod := Color.WHITE) -> StyleBox:
+	var t := _tex(tex_name)
+	if t == null:
+		return _sb(Color("#8a5a33"), C_WOOD_DARK, 2, 5, 4)
+	var s := StyleBoxTexture.new()
+	s.texture = t
+	s.texture_margin_left = ml; s.texture_margin_top = mt; s.texture_margin_right = mr; s.texture_margin_bottom = mb
+	s.modulate_color = mod
+	if pad > 0:
+		s.set_content_margin_all(pad)
+	else:
+		s.content_margin_left = 4; s.content_margin_right = 4; s.content_margin_top = 2; s.content_margin_bottom = 2
+	return s
+
+func _tex_panel(tex_name: String, pad := 14) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _sbt(tex_name, 90, 90, 90, 90, pad))
+	return p
+
+func _tex_icon_button(b: Button, tex_name: String) -> void:
+	var t := _tex(tex_name)
+	if t == null: return
+	b.text = ""
+	b.icon = t
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
 func _label(text: String, size := 18, col := C_CREAM, outline := 0) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -222,11 +262,13 @@ func _build_hud() -> void:
 	top_btns.alignment = BoxContainer.ALIGNMENT_END
 	top_btns.add_theme_constant_override("separation", 8)
 	hud.add_child(top_btns)
-	var b_craft := _button("背包", func(): game.open_craft(), 16, Vector2(76, 44))
+	var b_craft := _button("背包", func(): game.open_craft(), 16, Vector2(54, 52))
 	b_craft.name = "btnCraft"
+	_tex_icon_button(b_craft, "btn_pack")
 	top_btns.add_child(b_craft)
-	var b_pause := _button("≡", func(): game.toggle_pause(), 22, Vector2(52, 44))
+	var b_pause := _button("≡", func(): game.toggle_pause(), 22, Vector2(54, 52))
 	b_pause.name = "btnPause"
+	_tex_icon_button(b_pause, "btn_menu")
 	top_btns.add_child(b_pause)
 
 	# 快捷栏（底部居中木条 + 10 格）
@@ -235,7 +277,7 @@ func _build_hud() -> void:
 	hc.offset_left = -320; hc.offset_right = 320; hc.offset_top = -78; hc.offset_bottom = -8
 	hc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(hc)
-	hotbar_panel = _panel(Color("#8a5a33"), Color("#2c1908"), 3, 5, 6)
+	hotbar_panel = _panel(Color(0.13, 0.08, 0.04, 0.52), Color(0, 0, 0, 0), 0, 9, 6)
 	hotbar_panel.name = "hotbar"
 	hc.add_child(hotbar_panel)
 	hotbar_box = HBoxContainer.new()
@@ -347,7 +389,7 @@ func refresh_hotbar(g) -> void:
 		if i < owned.size():
 			var t: Dictionary = owned[i]
 			var selected: bool = g.tool == t.id
-			cell.add_theme_stylebox_override("panel", _sb(C_SLOT if not selected else Color("#f4e2b2"), C_ACCENT if selected else Color("#4a2c12"), 3 if selected else 2, 3, 2))
+			cell.add_theme_stylebox_override("panel", _sbt("slot_frame", 26, 26, 26, 26, 2, Color(1.18, 1.08, 0.86) if selected else Color.WHITE))
 			if TOUCH or true:
 				var btn := Button.new()
 				btn.flat = true
@@ -364,11 +406,11 @@ func refresh_hotbar(g) -> void:
 			ic.offset_left = -(sz - 12.0) * 0.5; ic.offset_right = (sz - 12.0) * 0.5
 			ic.offset_top = -(sz - 12.0) * 0.5; ic.offset_bottom = (sz - 12.0) * 0.5
 			cell.add_child(ic)
-			var k := _label(str(i + 1), 11, Color("#6b4a24"))
+			var k := _label(str(i + 1), 11, C_CREAM, 3)
 			k.position = Vector2(4, 1)
 			cell.add_child(k)
 		else:
-			cell.add_theme_stylebox_override("panel", _sb(C_SLOT_EMPTY, Color("#4a2c12"), 2, 3, 2))
+			cell.add_theme_stylebox_override("panel", _sbt("slot_frame", 26, 26, 26, 26, 2, Color(1, 1, 1, 0.5)))
 		hotbar_box.add_child(cell)
 
 func set_nav(t: String) -> void:
@@ -433,7 +475,7 @@ func _close_row(title: String, cb: Callable) -> HBoxContainer:
 func _build_craft() -> void:
 	var mm := _modal(0.55)
 	craft_modal = mm[0]
-	var panel := _panel(C_WOOD_PANEL, C_WOOD_DARK, 3, 6, 12)
+	var panel := _tex_panel("menu_bg", 14)
 	panel.custom_minimum_size = Vector2(940, 500)
 	mm[1].add_child(panel)
 	var h := HBoxContainer.new()
@@ -548,9 +590,10 @@ func refresh_craft() -> void:
 	recipe_detail.add_child(sp)
 	var cb := _button("制作 CRAFT", func(): game.on_craft(rec.id), 20, Vector2(0, 52))
 	cb.disabled = not can_craft
-	cb.add_theme_stylebox_override("normal", _sb(Color("#5fa64a") if can_craft else Color("#5a6a4a"), Color("#2f5a22"), 2, 5, 6))
-	cb.add_theme_stylebox_override("hover", _sb(Color("#71bd58"), C_ACCENT, 2, 5, 6))
-	cb.add_theme_stylebox_override("disabled", _sb(Color("#5c5a50"), Color("#2c2a22"), 2, 5, 6))
+	cb.add_theme_stylebox_override("normal", _sbt("craft_btn_normal", 34, 34, 34, 34, 6))
+	cb.add_theme_stylebox_override("hover", _sbt("craft_btn_hl", 34, 34, 34, 34, 6))
+	cb.add_theme_stylebox_override("pressed", _sbt("craft_btn_hl", 34, 34, 34, 34, 6, Color(0.88, 0.88, 0.88)))
+	cb.add_theme_stylebox_override("disabled", _sbt("craft_btn_disabled", 22, 14, 22, 14, 6))
 	recipe_detail.add_child(cb)
 
 	# 背包 5×4 = 20 格
@@ -561,14 +604,14 @@ func refresh_craft() -> void:
 	for i in 20:
 		var cell := Panel.new()
 		cell.custom_minimum_size = Vector2(64, 64)
-		cell.add_theme_stylebox_override("panel", _sb(C_SLOT if i < ids.size() else C_SLOT_EMPTY, Color("#4a2c12"), 2, 3, 2))
+		cell.add_theme_stylebox_override("panel", _sbt("slot_frame", 26, 26, 26, 26, 2, Color.WHITE if i < ids.size() else Color(1, 1, 1, 0.5)))
 		if i < ids.size():
 			var id: String = ids[i]
 			var ic := _icon_rect(id, 46)
 			ic.position = Vector2(9, 8)
 			ic.size = Vector2(46, 46)
 			cell.add_child(ic)
-			var cnt := _label(str(g.inv[id]), 13, Color("#2c1908"), 2)
+			var cnt := _label(str(g.inv[id]), 13, C_CREAM, 4)
 			cnt.position = Vector2(40, 42)
 			cell.add_child(cnt)
 			var it2: Dictionary = G.ITEMS.get(id, {})
@@ -602,7 +645,7 @@ func _build_build_sheet() -> void:
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cc.offset_top = -40
 	build_root.add_child(cc)
-	var panel := _panel(C_WOOD_PANEL, C_WOOD_DARK, 3, 6, 12)
+	var panel := _tex_panel("menu_bg", 14)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	cc.add_child(panel)
 	var h := HBoxContainer.new()
@@ -621,7 +664,7 @@ func _build_build_sheet() -> void:
 	_full_rect(holder)
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	build_root.add_child(holder)
-	placing_bar = _panel(Color("#8a5a33"), C_WOOD_DARK, 3, 5, 6)
+	placing_bar = _tex_panel("menu_bg", 8)
 	placing_bar.anchor_left = 0.5; placing_bar.anchor_right = 0.5; placing_bar.anchor_top = 1; placing_bar.anchor_bottom = 1
 	placing_bar.offset_left = -240; placing_bar.offset_right = 240; placing_bar.offset_top = -190; placing_bar.offset_bottom = -96
 	placing_bar.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -673,9 +716,9 @@ func refresh_build_sheet() -> void:
 		var bb: Dictionary = G.BUILDS[i]
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(62, 62)
-		btn.add_theme_stylebox_override("normal", _sb(C_SLOT if bb.id == sel_build else Color("#cbb187"), C_ACCENT if bb.id == sel_build else Color("#4a2c12"), 3 if bb.id == sel_build else 2, 3, 3))
-		btn.add_theme_stylebox_override("hover", _sb(C_SLOT, C_ACCENT, 2, 3, 3))
-		btn.add_theme_stylebox_override("pressed", _sb(Color("#b89a6a"), C_WOOD_DARK, 2, 3, 3))
+		btn.add_theme_stylebox_override("normal", _sbt("slot_frame", 26, 26, 26, 26, 3, Color(1.2, 1.1, 0.86) if bb.id == sel_build else Color(0.92, 0.92, 0.92)))
+		btn.add_theme_stylebox_override("hover", _sbt("slot_frame", 26, 26, 26, 26, 3, Color(1.2, 1.1, 0.86)))
+		btn.add_theme_stylebox_override("pressed", _sbt("slot_frame", 26, 26, 26, 26, 3))
 		btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		var ic := _icon_rect(bb.id, 46)
 		ic.position = Vector2(8, 8)
@@ -716,7 +759,7 @@ func set_build_ui(show_sheet: bool, placing: bool) -> void:
 func _build_pause() -> void:
 	var mm := _modal(0.55)
 	pause_modal = mm[0]
-	var p := _panel(C_WOOD_PANEL, C_WOOD_DARK, 3, 6, 16)
+	var p := _tex_panel("menu_bg", 16)
 	p.custom_minimum_size = Vector2(320, 0)
 	mm[1].add_child(p)
 	var v := VBoxContainer.new()
@@ -733,7 +776,7 @@ func _build_pause() -> void:
 func _build_help() -> void:
 	var mm := _modal(0.6)
 	help_modal = mm[0]
-	var p := _panel(C_WOOD_DARK, Color("#c9a877"), 3, 6, 16)
+	var p := _tex_panel("menu_bg", 16)
 	p.custom_minimum_size = Vector2(560, 0)
 	mm[1].add_child(p)
 	var v := VBoxContainer.new()
@@ -752,7 +795,7 @@ func _build_help() -> void:
 func _build_dead() -> void:
 	var mm := _modal(0.68)
 	dead_modal = mm[0]
-	var p := _panel(Color("#5a2a1c"), Color("#2a0f08"), 3, 6, 18)
+	var p := _tex_panel("menu_bg", 18)
 	p.custom_minimum_size = Vector2(340, 0)
 	mm[1].add_child(p)
 	var v := VBoxContainer.new()
@@ -768,15 +811,34 @@ func _build_dead() -> void:
 	v.add_child(_button("重新醒来", func(): dead_modal.visible = false; game.respawn(), 20, Vector2(0, 50)))
 
 func _build_menu() -> void:
-	var mm := _modal(0.35)
+	var mm := _modal(0.25)
 	menu_modal = mm[0]
-	var p := _panel(Color(0.42, 0.27, 0.15, 0.92), C_WOOD_DARK, 3, 8, 22)
+	var bgtex := _tex("splash")
+	if bgtex != null:
+		var bg := TextureRect.new()
+		bg.texture = bgtex
+		bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		_full_rect(bg)
+		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		menu_modal.add_child(bg)
+		menu_modal.move_child(bg, 1)
+	var p := _tex_panel("menu_bg", 22)
 	p.custom_minimum_size = Vector2(430, 0)
 	mm[1].add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	p.add_child(v)
-	var t := _label("浮筏余生", 56, C_CREAM, 8)
+	var logotex := _tex("raft_logo")
+	if logotex != null:
+		var lg := TextureRect.new()
+		lg.texture = logotex
+		lg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		lg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		lg.custom_minimum_size = Vector2(0, 124)
+		lg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(lg)
+	var t := _label("浮筏余生", 46, C_CREAM, 8)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
 	var sub := _label("Raft 同人 · 3D 海上生存（Godot 4 开源引擎）", 14, Color(0.95, 0.88, 0.75, 0.9))

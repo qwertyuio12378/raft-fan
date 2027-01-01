@@ -127,11 +127,11 @@ static func M_TREELEAF(tint := Color(0.28, 0.5, 0.28)) -> StandardMaterial3D:
 	return tmat("ground", tint, 0.88, 0.0, Vector3(2.2, 2.2, 1), 0, true, 1.2)
 
 # Raft 原版 albedo 贴图材质（贴图从 data.zip 解出的 Texture2D 转 PNG，UV 与 glTF 网格一一对应）
-static func M_RAFTTEX(tname: String, rough := 0.85, metal := 0.0, double_side := false, scissor := false) -> StandardMaterial3D:
+static func M_RAFTTEX(tname: String, rough := 0.85, metal := 0.0, double_side := false, scissor := false, tint := Color.WHITE) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	var p := "res://assets/rafttex/%s.png" % tname
 	if ResourceLoader.exists(p): m.albedo_texture = load(p)
-	m.albedo_color = Color.WHITE
+	m.albedo_color = tint
 	m.roughness = rough
 	m.metallic = metal
 	m.metallic_specular = 0.45
@@ -294,6 +294,15 @@ static func make_grill() -> Node3D:
 # ---------------------------------------------------------------- 收集网
 static func make_net() -> Node3D:
 	var g := Node3D.new()
+	# Raft 原版收集网（ItemNet：木框 + 网兜 + 红浮标）
+	var nm := raft_model("net", [M_RAFTTEX("net", 0.82, 0.0, true)], 0.92)
+	if nm != null:
+		nm.position = Vector3(0.0, 1.08, -0.05)
+		g.add_child(nm)
+		var b0 := box(g, Vector3(0.42, 0.26, 0.3), Vector3(0.0, 0.36, -0.05), Color(0.62, 0.52, 0.36))
+		b0.name = "Bundle"
+		b0.visible = false
+		return g
 	var wood := M_WOOD()
 	var rope := M_ROPE()
 	for sx in [-0.64, 0.64]:
@@ -322,8 +331,37 @@ static func make_net() -> Node3D:
 	return g
 
 # ---------------------------------------------------------------- 漂浮物
+static func _raft_debris(type: String, g: Node3D) -> bool:
+	match type:
+		"plank":
+			var n1 := raft_model("fl_plank", [M_RAFTTEX("fplank", 0.82, 0.0)], 0.68)
+			if n1 == null: return false
+			n1.position = Vector3(0, 0.09, 0); g.add_child(n1); return true
+		"plastic":
+			var n2 := raft_model("fplastic", [M_RAFTTEX("fjunk", 0.72, 0.0)], 1.1)
+			if n2 == null: return false
+			n2.position = Vector3(0, 0.08, 0); g.add_child(n2); return true
+		"palm_leaf":
+			var n3 := raft_model("fthatch", [M_RAFTTEX("fjunk", 0.85, 0.0, true)], 1.05)
+			if n3 == null: return false
+			n3.position = Vector3(0, 0.1, 0); g.add_child(n3); return true
+		"scrap":
+			var n4 := raft_model("fscrap", [M_RAFTTEX("fjunk", 0.55, 0.35)], 1.1)
+			if n4 == null: return false
+			n4.position = Vector3(0, 0.07, 0); g.add_child(n4); return true
+		"barrel":
+			var n5 := raft_model("fbarrel", [M_RAFTTEX("fjunk", 0.70, 0.0)], 0.95)
+			if n5 == null: return false
+			n5.position = Vector3(0, 0.14, 0); g.add_child(n5); return true
+		"crate":
+			var n6 := raft_model("fcrate", [M_RAFTTEX("fcrate", 0.84, 0.0)], 1.0)
+			if n6 == null: return false
+			n6.position = Vector3(0, 0.12, 0); g.add_child(n6); return true
+	return false
+
 static func make_debris(type: String) -> Node3D:
 	var g := Node3D.new()
+	if _raft_debris(type, g): return g
 	match type:
 		"plank":
 			box(g, Vector3(1.38, 0.075, 0.3), Vector3(0, 0.04, 0), Color.WHITE, Vector3(0, 0.1, 0), 0, 0.82, tmat("wood", Color(0.95, 0.9, 0.84), 0.82, 0.0, Vector3(2.2, 1, 1)))
@@ -476,6 +514,13 @@ static func make_hand_tool(tool: String) -> Node3D:
 				sm.position = Vector3(0.0, 0.36, 0.0)
 				g.add_child(sm)
 		"hammer":
+			# Raft 原版建筑锤（Tools_Hammer）
+			var bm := raft_model("hammer", [M_RAFTTEX("hammer", 0.85, 0.0, false, false, Color(0.9, 0.76, 0.58))], 2.3)
+			if bm != null:
+				bm.position = Vector3(0.02, 0.06, 0.0)
+				bm.rotation = Vector3(0.0, 0.0, -PI * 0.52)
+				g.add_child(bm)
+				return g
 			cyl(g, 0.03, 0.035, 0.8, Vector3(0, 0.15, 0), Color.WHITE, Vector3.ZERO, 12, 0.0, 0.8, wood)
 			box(g, Vector3(0.34, 0.16, 0.16), Vector3(0, 0.58, 0), Color.WHITE, Vector3(0, 0, 0.0), 0, 0.82, M_WOOD())
 			box(g, Vector3(0.06, 0.19, 0.19), Vector3(-0.17, 0.58, 0), Color.WHITE, Vector3.ZERO, 0.8, 0.38, metal)
