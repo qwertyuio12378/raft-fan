@@ -87,6 +87,12 @@ var placing_bar: PanelContainer
 var placing_info: HBoxContainer
 var sel_recipe := "rope"
 var sel_build := "foundation"
+var sel_cat := "struct"
+var storage_modal: Control
+var storage_title: Label
+var storage_left: VBoxContainer
+var storage_slots: GridContainer
+var storage_tile_ref = null
 var _hot_sig := ""
 
 var font_main: FontVariation
@@ -119,6 +125,7 @@ func _ready() -> void:
 	_build_hud()
 	_build_build_sheet()
 	_build_craft()
+	_build_storage()
 	_build_pause()
 	_build_help()
 	_build_dead()
@@ -373,8 +380,7 @@ func _make_bar(fill: Color, parent: Node) -> ProgressBar:
 func refresh_hotbar(g) -> void:
 	var owned: Array = []
 	for t in G.TOOLS:
-		if t.id == "rod" and not g.tools.rod: continue
-		if t.id == "spear" and not g.tools.spear: continue
+		if t.id in ["rod", "spear", "axe"] and not bool(g.tools.get(t.id, false)): continue
 		owned.append(t)
 	var sig: String = String(g.tool) + "|"
 	for t in owned: sig += t.id + ","
@@ -633,6 +639,128 @@ func open_craft() -> void:
 func close_craft() -> void:
 	craft_modal.visible = false
 
+# ------------------------------------------------------------ 储物箱
+func _build_storage() -> void:
+	var mm := _modal(0.55)
+	storage_modal = mm[0]
+	var panel := _tex_panel("menu_bg", 14)
+	panel.custom_minimum_size = Vector2(760, 440)
+	mm[1].add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	panel.add_child(v)
+	var row0 := HBoxContainer.new()
+	storage_title = _label("储物箱", 22, C_CREAM)
+	storage_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row0.add_child(storage_title)
+	row0.add_child(_button("✕", func(): close_storage(), 16, Vector2(34, 30)))
+	v.add_child(row0)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 16)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(cols)
+	var left_col := VBoxContainer.new()
+	left_col.custom_minimum_size = Vector2(330, 0)
+	left_col.add_theme_constant_override("separation", 4)
+	left_col.add_child(_label("背包（点击存入）", 15, C_ACCENT))
+	var sl := ScrollContainer.new()
+	sl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sl.custom_minimum_size = Vector2(330, 300)
+	sl.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left_col.add_child(sl)
+	storage_left = VBoxContainer.new()
+	storage_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	storage_left.add_theme_constant_override("separation", 3)
+	sl.add_child(storage_left)
+	cols.add_child(left_col)
+	var right_col := VBoxContainer.new()
+	right_col.custom_minimum_size = Vector2(350, 0)
+	right_col.add_theme_constant_override("separation", 6)
+	right_col.add_child(_label("箱内（8 格，点击取出）", 15, C_ACCENT))
+	storage_slots = GridContainer.new()
+	storage_slots.columns = 4
+	storage_slots.add_theme_constant_override("h_separation", 6)
+	storage_slots.add_theme_constant_override("v_separation", 6)
+	right_col.add_child(storage_slots)
+	cols.add_child(right_col)
+	storage_modal.visible = false
+
+func open_storage(t) -> void:
+	storage_tile_ref = t
+	storage_modal.visible = true
+	refresh_storage()
+
+func close_storage() -> void:
+	storage_modal.visible = false
+	storage_tile_ref = null
+	_hot_sig = ""
+	if game and game.has_method("close_storage"):
+		game.close_storage()
+
+func refresh_storage() -> void:
+	if storage_modal == null or not storage_modal.visible: return
+	var t = storage_tile_ref
+	if t == null or t.structure == null: return
+	var g = game
+	storage_title.text = "储物箱（%d/8 格）" % t.structure.items.size()
+	_clear(storage_left)
+	var ids: Array = []
+	for k in g.inv.keys():
+		if int(g.inv[k]) > 0: ids.append(k)
+	if ids.size() == 0:
+		storage_left.add_child(_label("背包是空的", 14, Color(0.95, 0.88, 0.75, 0.8)))
+	for id in ids:
+		var full: bool = not t.structure.items.has(id) and t.structure.items.size() >= 8
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(0, 46)
+		b.disabled = full
+		b.add_theme_stylebox_override("normal", _sb(Color("#8a5a33"), C_WOOD_DARK, 2, 4, 4))
+		b.add_theme_stylebox_override("hover", _sb(Color("#a06d40"), C_ACCENT, 2, 4, 4))
+		b.add_theme_stylebox_override("pressed", _sb(Color("#6f4626"), C_WOOD_DARK, 2, 4, 4))
+		b.add_theme_stylebox_override("disabled", _sb(Color("#5c4a36"), C_WOOD_DARK, 2, 4, 4))
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.pressed.connect(func():
+			if game.storage_put(storage_tile_ref, String(id)):
+				refresh_storage())
+		var hb := HBoxContainer.new()
+		hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		hb.offset_left = 6; hb.offset_right = -6
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(_icon_rect(String(id), 34))
+		var nm := _label(String(G.ITEMS.get(id, {}).get("name", id)), 15, C_CREAM)
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hb.add_child(nm)
+		hb.add_child(_label("×%d  →" % int(g.inv[id]), 14, C_ACCENT))
+		b.add_child(hb)
+		storage_left.add_child(b)
+	_clear(storage_slots)
+	var items: Dictionary = t.structure.items
+	var keys: Array = items.keys()
+	for i in 8:
+		var cell := Panel.new()
+		cell.custom_minimum_size = Vector2(76, 76)
+		cell.add_theme_stylebox_override("panel", _sbt("slot_frame", 26, 26, 26, 26, 2, Color.WHITE if i < keys.size() else Color(1, 1, 1, 0.5)))
+		if i < keys.size():
+			var id2: String = String(keys[i])
+			var ic := _icon_rect(id2, 46)
+			ic.position = Vector2(15, 10)
+			ic.size = Vector2(46, 46)
+			cell.add_child(ic)
+			var cnt := _label("×%d" % int(items[id2]), 13, C_CREAM, 4)
+			cnt.position = Vector2(44, 52)
+			cell.add_child(cnt)
+			var btn2 := Button.new()
+			btn2.flat = true
+			for st in ["normal", "hover", "pressed", "focus"]:
+				btn2.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+			btn2.set_anchors_preset(Control.PRESET_FULL_RECT)
+			btn2.pressed.connect(func():
+				if game.storage_take(storage_tile_ref, id2):
+					refresh_storage())
+			cell.add_child(btn2)
+		storage_slots.add_child(cell)
+
 # ------------------------------------------------------------ 建造菜单
 func _build_build_sheet() -> void:
 	build_root = Control.new()
@@ -649,14 +777,14 @@ func _build_build_sheet() -> void:
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	cc.add_child(panel)
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 12)
+	h.add_theme_constant_override("separation", 14)
 	panel.add_child(h)
 	build_info = VBoxContainer.new()
-	build_info.custom_minimum_size = Vector2(270, 220)
+	build_info.custom_minimum_size = Vector2(268, 250)
 	build_info.add_theme_constant_override("separation", 6)
 	h.add_child(build_info)
 	build_tabs = VBoxContainer.new()
-	build_tabs.add_theme_constant_override("separation", 4)
+	build_tabs.add_theme_constant_override("separation", 8)
 	h.add_child(build_tabs)
 
 	# 放置模式底条（快捷栏上方）
@@ -666,34 +794,43 @@ func _build_build_sheet() -> void:
 	build_root.add_child(holder)
 	placing_bar = _tex_panel("menu_bg", 8)
 	placing_bar.anchor_left = 0.5; placing_bar.anchor_right = 0.5; placing_bar.anchor_top = 1; placing_bar.anchor_bottom = 1
-	placing_bar.offset_left = -240; placing_bar.offset_right = 240; placing_bar.offset_top = -190; placing_bar.offset_bottom = -96
+	placing_bar.offset_left = -300; placing_bar.offset_right = 300; placing_bar.offset_top = -196; placing_bar.offset_bottom = -96
 	placing_bar.mouse_filter = Control.MOUSE_FILTER_STOP
 	holder.add_child(placing_bar)
 	placing_info = HBoxContainer.new()
 	placing_info.add_theme_constant_override("separation", 8)
 	placing_bar.add_child(placing_info)
 
+func _build_in_cat(cat: String) -> Array:
+	var out: Array = []
+	for b in G.BUILDS:
+		if String(b.get("cat", "struct")) == cat: out.append(b)
+	return out
+
 func refresh_build_sheet() -> void:
 	var g = game
-	# 主面板信息
-	_clear(build_info)
-	var b: Dictionary = G.BUILDS[0]
+	var cur: Dictionary = G.BUILDS[0]
 	for x in G.BUILDS:
-		if x.id == sel_build: b = x; break
+		if x.id == sel_build: cur = x; break
+	if String(cur.get("cat", "struct")) != sel_cat:
+		sel_cat = String(cur.get("cat", "struct"))
+	# ---- 左：选中蓝图详情
+	_clear(build_info)
 	var top := HBoxContainer.new()
-	top.add_child(_icon_rect(b.id, 76))
+	top.add_theme_constant_override("separation", 8)
+	top.add_child(_icon_rect(cur.id, 76))
 	var tv := VBoxContainer.new()
-	tv.add_child(_label(b.name, 22, C_CREAM))
-	var d := _label(b.desc, 13, Color(0.95, 0.88, 0.75, 0.85))
+	tv.add_child(_label(cur.name, 21, C_CREAM))
+	var d := _label(cur.desc, 12, Color(0.95, 0.88, 0.75, 0.85))
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	d.custom_minimum_size = Vector2(180, 0)
+	d.custom_minimum_size = Vector2(172, 0)
 	tv.add_child(d)
 	top.add_child(tv)
 	build_info.add_child(top)
 	build_info.add_child(_label("材料需求  REQUIREMENTS", 14, C_ACCENT))
-	for mid in b.cost.keys():
-		var need: int = b.cost[mid]
-		var have: int = g.inv.get(mid, 0)
+	for mid in cur.cost.keys():
+		var need: int = int(cur.cost[mid])
+		var have: int = int(g.inv.get(mid, 0))
 		var ok := have >= need
 		var r := HBoxContainer.new()
 		r.add_child(_icon_rect(mid, 28))
@@ -702,51 +839,72 @@ func refresh_build_sheet() -> void:
 		r.add_child(ml)
 		r.add_child(_label("%d/%d" % [have, need], 14, Color("#7dffb0") if ok else Color("#ff8b7c")))
 		build_info.add_child(r)
-	var hint := _label("点击右侧图标选择要建造的设施", 12, Color(0.95, 0.88, 0.75, 0.7))
+	var hits: int = int(cur.get("hits", 3))
+	var hint := _label("建造流程：点右侧蓝图 → 对准木筏左键放蓝图\n每敲一下扣一份材料，共敲 %d 下完工\nR 旋转屋顶/地板 · 右键取消 · 石斧拆除返还材料" % hits, 11, Color(0.95, 0.88, 0.75, 0.72))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size = Vector2(260, 0)
 	build_info.add_child(hint)
-	# Γ 形页签：上排 3 个 + 下排 1 个
+	# ---- 右：分类页签 + 图标网格（4 列）
 	_clear(build_tabs)
-	var row1 := HBoxContainer.new()
-	row1.add_theme_constant_override("separation", 4)
-	build_tabs.add_child(row1)
-	var row2 := HBoxContainer.new()
-	row2.add_theme_constant_override("separation", 4)
-	build_tabs.add_child(row2)
-	for i in G.BUILDS.size():
-		var bb: Dictionary = G.BUILDS[i]
+	var cat_row := HBoxContainer.new()
+	cat_row.add_theme_constant_override("separation", 6)
+	build_tabs.add_child(cat_row)
+	for c in G.CATS:
+		var cb := Button.new()
+		cb.text = c.name
+		cb.custom_minimum_size = Vector2(112, 38)
+		cb.add_theme_font_size_override("font_size", 16)
+		var on: bool = sel_cat == c.id
+		cb.add_theme_color_override("font_color", Color("#2c1908") if on else C_CREAM)
+		cb.add_theme_stylebox_override("normal", _sb(Color("#d8b072") if on else Color("#7d5230"), C_ACCENT if on else C_WOOD_DARK, 2, 5, 4))
+		cb.add_theme_stylebox_override("hover", _sb(Color("#d8b072"), C_ACCENT, 2, 5, 4))
+		cb.add_theme_stylebox_override("pressed", _sb(Color("#c19a63"), C_WOOD_DARK, 2, 5, 4))
+		cb.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		cb.pressed.connect(func():
+			sel_cat = c.id
+			var lst := _build_in_cat(sel_cat)
+			var found := false
+			for x in lst:
+				if x.id == sel_build: found = true
+			if not found and lst.size() > 0:
+				sel_build = lst[0].id
+			refresh_build_sheet())
+		cat_row.add_child(cb)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 5)
+	grid.add_theme_constant_override("v_separation", 5)
+	build_tabs.add_child(grid)
+	for bb in _build_in_cat(sel_cat):
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(62, 62)
-		btn.add_theme_stylebox_override("normal", _sbt("slot_frame", 26, 26, 26, 26, 3, Color(1.2, 1.1, 0.86) if bb.id == sel_build else Color(0.92, 0.92, 0.92)))
-		btn.add_theme_stylebox_override("hover", _sbt("slot_frame", 26, 26, 26, 26, 3, Color(1.2, 1.1, 0.86)))
+		btn.custom_minimum_size = Vector2(60, 60)
+		btn.add_theme_stylebox_override("normal", _sbt("slot_frame", 26, 26, 26, 26, 3, Color(1.22, 1.12, 0.85) if bb.id == sel_build else Color(0.92, 0.92, 0.92)))
+		btn.add_theme_stylebox_override("hover", _sbt("slot_frame", 26, 26, 26, 26, 3, Color(1.22, 1.12, 0.85)))
 		btn.add_theme_stylebox_override("pressed", _sbt("slot_frame", 26, 26, 26, 26, 3))
 		btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		var ic := _icon_rect(bb.id, 46)
+		var ic := _icon_rect(bb.id, 44)
 		ic.position = Vector2(8, 8)
 		btn.add_child(ic)
 		btn.pressed.connect(func(): game.on_build_select(bb.id))
-		if i < 3: row1.add_child(btn)
-		else: row2.add_child(btn)
-	# 放置底条
+		grid.add_child(btn)
+	# ---- 底部放置条
 	_clear(placing_info)
-	var b2: Dictionary = G.BUILDS[0]
-	for x in G.BUILDS:
-		if x.id == sel_build: b2 = x; break
-	placing_info.add_child(_icon_rect(b2.id, 44))
+	placing_info.add_child(_icon_rect(cur.id, 44))
 	var pv := VBoxContainer.new()
-	pv.add_child(_label(b2.name, 17, C_CREAM))
+	pv.add_child(_label(cur.name, 16, C_CREAM))
 	var cost_txt := ""
-	for mid in b2.cost.keys():
-		var need2: int = b2.cost[mid]
-		cost_txt += "%s %d/%d  " % [G.ITEMS[mid].name, g.inv.get(mid, 0), need2]
-	pv.add_child(_label(cost_txt, 12, Color(0.95, 0.88, 0.75, 0.9)))
+	for mid in cur.cost.keys():
+		cost_txt += "%s %d/%d  " % [G.ITEMS[mid].name, int(g.inv.get(mid, 0)), int(cur.cost[mid])]
+	pv.add_child(_label(cost_txt, 11, Color(0.95, 0.88, 0.75, 0.9)))
 	placing_info.add_child(pv)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	placing_info.add_child(sp)
-	var bplace := _button("放置", func(): game.on_place(), 18, Vector2(80, 44))
+	placing_info.add_child(_button("旋转", func(): game.rotate_build(), 15, Vector2(62, 44)))
+	var bplace := _button("敲击/放置", func(): game.on_place(), 16, Vector2(110, 44))
 	bplace.add_theme_stylebox_override("normal", _sb(Color("#5fa64a"), Color("#2f5a22"), 2, 5, 6))
 	placing_info.add_child(bplace)
-	placing_info.add_child(_button("取消", func(): game.cancel_build(), 18, Vector2(72, 44)))
+	placing_info.add_child(_button("取消", func(): game.cancel_build(), 15, Vector2(62, 44)))
 
 func set_build_ui(show_sheet: bool, placing: bool) -> void:
 	build_root.visible = show_sheet or placing
@@ -784,7 +942,8 @@ func _build_help() -> void:
 	p.add_child(v)
 	var t := _label("操作帮助", 24, C_CREAM)
 	v.add_child(t)
-	var txt := "· WASD / 左下摇杆 移动，鼠标 / 右侧拖动 转动视角\n· 左键 / 「使用」键 使用当前工具（抛钩、钓鱼、刺鲨、放置建筑）\n· E / 「互动」键 与净水器、烤架、收集网互动（添燃料、取水、放食物、收物资）\n· B / Tab / 「背包」 打开制作与背包；点击食物可直接食用\n· 1-4 / 点快捷栏 切换已拥有的工具\n· 航行：E 升降船帆、E 掌舵后 A/D（或摇杆左右）转向、E 抛锚/起锚；小岛在世界里固定不动，顺洋流或张帆驶向它；开到岛旁边或冲上沙滩就能直接走上岛（木筏是真实刚体，不会被系统接管）；走出木筏边缘即可下海游泳，游回边缘自动爬上去\n· 净水器与烤架都要烧木板/棕榈叶当燃料；收集网会自动收集漂过的物资\n· 鲨鱼会啃木筏，拿木矛在它靠近时刺它；木筏地基被啃 3 次会散架"
+	var txt := "· WASD / 左下摇杆 移动，鼠标 / 右侧拖动 转动视角\n· 左键 / 「使用」键 使用当前工具（抛钩、钓鱼、刺鲨、放置建筑）\n· E / 「互动」键 与净水器、烤架、收集网、储物箱、种植盆互动（添燃料、取水、放食物、收物资、开关木门）
+· 建造：选建筑锤后点右侧「结构 / 设施」里的蓝图 → 对准木筏左键放半透明蓝图 → 再左键敲击若干次（每下扣一份材料）完工；R 旋转屋顶，右键取消；建好后切石斧对准结构点击「使用」拆除并返还材料，石斧也能砍岛上的棕榈树\n· B / Tab / 「背包」 打开制作与背包；点击食物可直接食用\n· 1-4 / 点快捷栏 切换已拥有的工具\n· 航行：E 升降船帆、E 掌舵后 A/D（或摇杆左右）转向、E 抛锚/起锚；小岛在世界里固定不动，顺洋流或张帆驶向它；开到岛旁边或冲上沙滩就能直接走上岛（木筏是真实刚体，不会被系统接管）；走出木筏边缘即可下海游泳，游回边缘自动爬上去\n· 净水器与烤架都要烧木板/棕榈叶当燃料；收集网会自动收集漂过的物资\n· 鲨鱼会啃木筏，拿木矛在它靠近时刺它；木筏地基被啃 3 次会散架"
 	var body := _label(txt, 15, Color(0.96, 0.9, 0.78))
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.custom_minimum_size = Vector2(520, 0)
@@ -867,6 +1026,7 @@ func hide_all_modals() -> void:
 	help_modal.visible = false
 	dead_modal.visible = false
 	craft_modal.visible = false
+	if storage_modal: storage_modal.visible = false
 	build_root.visible = false
 	if hud: hud.visible = true
 
@@ -880,7 +1040,7 @@ func open_dead() -> void:
 	dead_modal.visible = true
 
 func is_modal_open() -> bool:
-	return menu_modal.visible or pause_modal.visible or help_modal.visible or dead_modal.visible or craft_modal.visible
+	return menu_modal.visible or pause_modal.visible or help_modal.visible or dead_modal.visible or craft_modal.visible or (storage_modal != null and storage_modal.visible)
 
 func any_overlay() -> bool:
 	return is_modal_open()

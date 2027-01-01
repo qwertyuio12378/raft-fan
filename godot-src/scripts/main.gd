@@ -121,6 +121,12 @@ var build_mode = null   # {id}
 var ghost: Node3D = null
 var build_candidate = {}  # {valid, gx, gz, tile, pos}
 var build_sheet_open := true
+const TOP_H := 2.36
+var build_rot := 0
+var blueprints: Array = []
+var bp_mat: StandardMaterial3D
+var palms: Array = []
+var storage_tile = null
 var _last_ui_sheet := -1
 var _last_ui_sig := ""
 
@@ -500,6 +506,9 @@ func _setup_islands() -> void:
 		node.scale = Vector3(sc, sc, sc)
 		add_child(node)
 		islands.append({"node": node, "world": def[0], "scale": sc, "name": def[2]})
+		for c in node.get_children():
+			if c.has_meta("palm"):
+				palms.append({"island": i, "node": c, "hits": 3, "dead": false})
 		# 小岛的真实碰撞体：带缓坡的凸包，木筏会被岛坡挡住/能顺着缓坡冲上沙滩
 		var body := StaticBody3D.new()
 		body.name = "IslandBody%d" % i
@@ -813,12 +822,16 @@ func add_tile(gx: int, gz: int, bites := 0, seed_v := -1) -> Dictionary:
 	node.position = Vector3(x, DECK_Y, z)
 	if raft_root: raft_root.add_child(node)
 	else: add_child(node)
-	var t := {"gx": gx, "gz": gz, "x": x, "z": z, "node": node, "structure": null, "bites": bites}
+	var t := {"gx": gx, "gz": gz, "x": x, "z": z, "node": node, "structure": null, "bites": bites, "edges": {}, "corners": {}, "ceiling": null}
 	tiles[k] = t
 	_rebuild_raft_shape()
 	return t
 
 func init_raft() -> void:
+	for bp in blueprints:
+		if bp.node and is_instance_valid(bp.node): bp.node.queue_free()
+	blueprints.clear()
+	storage_tile = null
 	for k in tiles.keys():
 		var t = tiles[k]
 		if t.structure:
@@ -858,6 +871,16 @@ func place_structure(tile: Dictionary, type: String, data = null) -> void:
 			st["stored"] = 0
 			st["timer"] = 8.0
 			st["bundle"] = node.get_node("Bundle")
+		"storage":
+			node = Models.make_piece("storage")
+			st["items"] = {}
+			st["built"] = true
+		"cropplot":
+			node = Models.make_piece("cropplot")
+			st["plant"] = ""
+			st["g"] = 0.0
+			st["sprout"] = node.get_node("Sprout")
+			st["built"] = true
 		_:
 			return
 	st.node = node
@@ -866,7 +889,7 @@ func place_structure(tile: Dictionary, type: String, data = null) -> void:
 			if key == "slots":
 				for i in mini(3, data.slots.size()):
 					st.slots[i] = {"item": data.slots[i].get("item", ""), "t": float(data.slots[i].get("t", 0.0))}
-			elif key in st and key != "node":
+			elif key in st and key != "node" and key != "sprout":
 				st[key] = data[key]
 	node.position = Vector3(tile.x, DECK_Y, tile.z)
 	if raft_root: raft_root.add_child(node)
@@ -916,7 +939,7 @@ func _refresh_structure_visual(tile: Dictionary) -> void:
 				cooked = true
 			var col := Color(0.62, 0.7, 0.74)
 			var sz := Vector3(0.2, 0.07, 0.1)
-			if item.contains("fish"):
+			if item.contains("fish") or item.contains("pomfret") or item.contains("tilapia") or item.contains("mackerel") or item.contains("salmon"):
 				col = Color(0.8, 0.62, 0.36) if cooked else Color(0.5, 0.66, 0.78)
 				sz = Vector3(0.26, 0.08, 0.11)
 			elif item.contains("potato"):
@@ -931,6 +954,46 @@ func _refresh_structure_visual(tile: Dictionary) -> void:
 			Models.box(sn, sz, Vector3(0, 0, 0), col)
 	elif st.type == "net":
 		st.bundle.visible = int(st.stored) > 0
+	elif st.type == "cropplot":
+		_refresh_crop_visual(st)
+
+func _refresh_crop_visual(st) -> void:
+	var sp = st.get("sprout")
+	if sp == null or not is_instance_valid(sp): return
+	for c in sp.get_children():
+		sp.remove_child(c)
+		c.queue_free()
+	if String(st.get("plant", "")) == "": return
+	var g: float = clampf(float(st.get("g", 0.0)), 0.0, 1.0)
+	var h: float = 0.08 + 0.5 * g
+	var col := Color(0.3, 0.62, 0.24)
+	match String(st.plant):
+		"watermelon": col = Color(0.24, 0.52, 0.2)
+		"pineapple": col = Color(0.42, 0.6, 0.2)
+		"strawberry": col = Color(0.3, 0.62, 0.26)
+	Models.cyl(sp, 0.018 + 0.014 * g, 0.028 + 0.018 * g, h, Vector3(0.0, h * 0.5, 0.0), Color.WHITE, Vector3.ZERO, 7, 0.0, 0.9, Models.mat(col, 0.85))
+	for i in 3:
+		var a: float = float(i) * TAU / 3.0 + 0.4
+		var ll: float = 0.14 + 0.2 * g
+		Models.box(sp, Vector3(0.05 + 0.05 * g, 0.018 + 0.018 * g, ll), Vector3(sin(a) * ll * 0.42, h * 0.8 + 0.02, cos(a) * ll * 0.42), col, Vector3(-0.5, a, 0.0))
+	if g >= 1.0:
+		var fc := Color(0.86, 0.3, 0.24)
+		match String(st.plant):
+			"potato": fc = Color(0.78, 0.62, 0.34)
+			"beet": fc = Color(0.62, 0.14, 0.2)
+			"watermelon": fc = Color(0.2, 0.5, 0.22)
+			"pineapple": fc = Color(0.85, 0.66, 0.2)
+		Models.box(sp, Vector3(0.17, 0.15, 0.17), Vector3(0.0, h * 0.62, 0.2), fc, Vector3(0.2, 0.6, 0.1))
+		Models.box(sp, Vector3(0.14, 0.13, 0.14), Vector3(0.11, h * 0.5, -0.17), fc, Vector3(-0.1, 0.3, 0.15))
+
+func _refresh_cropplot_lids() -> void:
+	for k in tiles.keys():
+		var st = tiles[k].structure
+		if st != null and st.type == "storage":
+			var lid = st.node.get_node_or_null("Lid")
+			if lid:
+				lid.rotation.x = -1.05 if (storage_tile == tiles[k]) else 0.0
+			# 箱底不动
 
 # ============================================================ 漂浮物
 func random_debris_type() -> String:
@@ -971,8 +1034,14 @@ func remove_debris(d: Dictionary) -> void:
 func start_new_game() -> void:
 	init_raft()
 	inv = {"plank": 3, "palm_leaf": 3, "plastic": 1}
-	tools = {"rod": false, "spear": false}
+	tools = {"rod": false, "spear": false, "axe": false}
 	tool = "hook"
+	build_rot = 0
+	storage_tile = null
+	for tr in palms:
+		tr["dead"] = false
+		tr["hits"] = 3
+		if tr.node and is_instance_valid(tr.node): tr.node.visible = true
 	stats = {"water": 100.0, "food": 100.0, "health": 100.0}
 	tod = 8.5 / 24.0 * DAY_LEN
 	day = 1
@@ -1014,8 +1083,14 @@ func back_to_menu() -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	ui.show_menu(FileAccess.file_exists(SAVE_PATH))
 
+func rotate_build() -> void:
+	if build_mode != null:
+		build_rot = (build_rot + 1) % 4
+		_last_ui_sig = ""
+		_update_build(0.0)
+
 func toggle_pause() -> void:
-	if state == "playing" and not ui.craft_modal.visible:
+	if state == "playing" and not ui.craft_modal.visible and not ui.storage_modal.visible:
 		state = "paused"
 		ui.open_pause()
 		save_game()
@@ -1035,7 +1110,8 @@ func on_craft(id: String) -> void:
 	for r in G.RECIPES:
 		if r.id == id: rec = r; break
 	if rec == null: return
-	if rec.has("tool") and tools.get(rec.tool, false):
+	if rec.has("tool") and (tools.get(rec.tool, false) or rec.tool == "hammer" or rec.tool == "hook"):
+		ui.toast("已经有这个工具了")
 		return
 	for m in rec.cost.keys():
 		if inv.get(m, 0) < rec.cost[m]:
@@ -1102,6 +1178,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and event.keycode in [KEY_ESCAPE, KEY_B, KEY_TAB]:
 			close_craft()
 		return
+	if ui.storage_modal and ui.storage_modal.visible:
+		if event is InputEventKey and event.pressed and event.keycode in [KEY_ESCAPE, KEY_E]:
+			ui.close_storage()
+		return
 	if state != "playing" or ui.any_overlay():
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -1125,6 +1205,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				var owned := _owned_tools()
 				if idx < owned.size(): set_tool(owned[idx].id)
 			KEY_H: on_use_pressed()
+			KEY_R: rotate_build()
 	elif event is InputEventScreenDrag and is_touch:
 		if ui.joy and event.index == ui.joy.touch_idx: return
 		yaw -= event.relative.x * 0.005
@@ -1134,8 +1215,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _owned_tools() -> Array:
 	var out: Array = []
 	for t in G.TOOLS:
-		if t.id == "rod" and not tools.rod: continue
-		if t.id == "spear" and not tools.spear: continue
+		if t.id in ["rod", "spear", "axe"] and not bool(tools.get(t.id, false)): continue
 		out.append(t)
 	return out
 
@@ -1253,6 +1333,13 @@ func _walkable(x: float, z: float) -> bool:
 			var dz: float = z - t.z
 			if dx * dx + dz * dz < 0.62 * 0.62:
 				return false
+		# 木柱阻挡
+		for ck in t.corners.keys():
+			var c: Vector3 = _corner_local(String(ck))
+			var dx2: float = x - (t.x + c.x)
+			var dz2: float = z - (t.z + c.z)
+			if dx2 * dx2 + dz2 * dz2 < 0.25 * 0.25:
+				return false
 		return true
 	# 木筏之外：小岛沙滩或大海，全部可去（走出木筏边缘即落水游泳）
 	return true
@@ -1295,12 +1382,42 @@ func _on_raft(x: float, z: float) -> bool:
 	var gz := int(floor((z + 1.0) / TILE + 0.5))
 	return tiles.has(tkey(gx, gz))
 
+func _edge_of_move(tc, tn, dx: float, dz: float) -> String:
+	if tc != null and tn != null:
+		if tn.gx > tc.gx: return "e"
+		if tn.gx < tc.gx: return "w"
+		if tn.gz > tc.gz: return "s"
+		if tn.gz < tc.gz: return "n"
+	if absf(dx) >= absf(dz):
+		return "e" if dx > 0.0 else "w"
+	return "s" if dz > 0.0 else "n"
+
+func _edge_blocked(t, edge: String) -> bool:
+	var e = t.edges.get(edge)
+	if e == null: return false
+	if String(e.id) == "door_wood" and bool(e.get("door_open", false)): return false
+	return true
+
+func _edge_ok(x0: float, z0: float, x1: float, z1: float) -> bool:
+	var tc = tile_at_world(x0, z0)
+	var tn = tile_at_world(x1, z1)
+	if tc == tn: return true
+	var dx: float = x1 - x0
+	var dz: float = z1 - z0
+	if tc != null:
+		if _edge_blocked(tc, _edge_of_move(tc, tn, dx, dz)): return false
+	if tn != null:
+		var opp := {"n": "s", "s": "n", "e": "w", "w": "e"}
+		var e2: String = String(opp.get(_edge_of_move(tc, tn, dx, dz), ""))
+		if e2 != "" and _edge_blocked(tn, e2): return false
+	return true
+
 func _try_move(dp: Vector3) -> void:
 	var nx: float = ppos.x + dp.x
 	var nz: float = ppos.z + dp.z
-	if _walkable(nx, ppos.z):
+	if _walkable(nx, ppos.z) and _edge_ok(ppos.x, ppos.z, nx, ppos.z):
 		ppos.x = nx
-	if _walkable(ppos.x, nz):
+	if _walkable(ppos.x, nz) and _edge_ok(ppos.x, ppos.z, ppos.x, nz):
 		ppos.z = nz
 
 # ============================================================ 设施更新 / 互动
@@ -1339,6 +1456,13 @@ func _update_structures(dt: float) -> void:
 				if int(st.stored) < 6:
 					st.stored += 1
 					_refresh_structure_visual(t)
+		elif st.type == "cropplot":
+			if String(st.plant) != "" and float(st.g) < 1.0:
+				st.g = minf(1.0, float(st.g) + dt / (DAY_LEN * 0.6))
+				st["vis_t"] = float(st.get("vis_t", 0.0)) + dt
+				if float(st.vis_t) > 0.7:
+					st.vis_t = 0.0
+					_refresh_crop_visual(st)
 
 func _near_structure(dist := 2.7):
 	var best = null
@@ -1393,10 +1517,21 @@ func on_interact_pressed() -> void:
 					ui.toast("抛锚停船" if anchor_down else "起锚")
 					_refresh_nav_visual()
 			return
+	# 0.5) 木门开关
+	var dr = _near_door()
+	if dr != null:
+		_toggle_door(dr)
+		return
 	# 1) 设施互动
 	if t != null:
 		var st = t.structure
 		match st.type:
+			"storage":
+				_open_storage(t)
+				return
+			"cropplot":
+				_interact_crop(t)
+				return
 			"purifier":
 				if int(st.ready) > 0:
 					st.ready -= 1
@@ -1427,7 +1562,7 @@ func on_interact_pressed() -> void:
 					return
 				# 放入生食
 				var raw := ""
-				for rid in ["raw_fish", "potato", "beet", "raw_shark"]:
+				for rid in G.COOK_MAP.keys():
 					if inv.get(rid, 0) > 0:
 						raw = rid
 						break
@@ -1472,7 +1607,7 @@ func on_interact_pressed() -> void:
 				return
 	# 2) 小岛采摘（站在岛上任意位置）
 	if island_pick_cd <= 0.0 and not _on_raft(ppos.x, ppos.z) and _island_hit(ppos.x, ppos.z) >= 0:
-		var pick: String = ["mango", "coconut", "potato", "beet"][rng.randi() % 4]
+		var pick: String = G.ISLAND_LOOT[rng.randi() % G.ISLAND_LOOT.size()]
 		inv[pick] = inv.get(pick, 0) + 1
 		island_pick_cd = 4.0
 		ui.toast("在岛上找到：%s" % G.ITEMS[pick].name)
@@ -1532,13 +1667,15 @@ func on_use_pressed() -> void:
 				rod_state = "idle"
 				rod_bite = false
 				rod_line.visible = false
-				var r := rng.randf()
+				var total_w := 0
+				for f in G.FISH_TABLE: total_w += int(f[1])
+				var rw := rng.randi() % maxi(1, total_w)
 				var got := "raw_fish"
-				if r < 0.62: got = "raw_fish"
-				elif r < 0.78: got = "potato"
-				elif r < 0.88: got = "plastic"
-				else: got = "raw_shark"
-				inv[got] = inv.get(got, 0) + 1
+				for f in G.FISH_TABLE:
+					got = f[0]
+					if rw < int(f[1]): break
+					rw -= int(f[1])
+				_give(got, 1)
 				ui.toast("钓到了：%s" % G.ITEMS[got].name)
 		"spear":
 			if spear_cd > 0.0: return
@@ -1553,6 +1690,16 @@ func on_use_pressed() -> void:
 				on_place()
 			else:
 				build_sheet_open = not build_sheet_open
+		"axe":
+			var en = _aim_built()
+			if en != null:
+				_axe_hit(en)
+				return
+			var tr = _aim_tree()
+			if tr != null:
+				_chop_tree(tr)
+				return
+			ui.toast("对准要拆除的结构，或岛上的棕榈树，再挥斧头")
 
 func _update_hook(dt: float) -> void:
 	if hook_fly == null:
@@ -1662,6 +1809,8 @@ func _update_hand(dt: float) -> void:
 			hand_root.position.z = -0.62 - s * 0.28
 		"hammer":
 			rot_deg.x -= s * 55.0
+		"axe":
+			rot_deg.x -= s * 50.0
 	hand_root.rotation_degrees = hand_root.rotation_degrees.lerp(rot_deg, minf(1.0, dt * 18.0))
 	if tool != "spear":
 		hand_root.position.z = -0.62
@@ -1788,27 +1937,37 @@ func _shark_hit() -> void:
 	inv["raw_shark"] = inv.get("raw_shark", 0) + 1
 
 # ============================================================ 建造模式
-func _make_ghost(id: String) -> Node3D:
-	var gm := StandardMaterial3D.new()
-	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	gm.albedo_color = Color(0.45, 0.95, 0.5, 0.55)
-	ghost_mat_g = gm
-	var rm := StandardMaterial3D.new()
-	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rm.albedo_color = Color(0.95, 0.35, 0.3, 0.55)
-	ghost_mat_r = rm
-	var n: Node3D = Models.make_tile(3) if id == "foundation" else _make_structure_model(id)
-	_apply_override(n, gm)
-	return n
+func _ghost_mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = c
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
 
-func _make_structure_model(id: String) -> Node3D:
+func _bp_material() -> StandardMaterial3D:
+	if bp_mat == null:
+		bp_mat = _ghost_mat(Color(0.26, 0.6, 1.0, 0.42))
+	return bp_mat
+
+func _make_piece_node(id: String) -> Node3D:
 	match id:
+		"foundation": return Models.make_tile(3)
 		"purifier": return Models.make_purifier()
 		"grill": return Models.make_grill()
 		"net": return Models.make_net()
-	return Models.make_tile(1)
+	return Models.make_piece(id)
+
+func _make_ghost(id: String) -> Node3D:
+	ghost_mat_g = _ghost_mat(Color(0.45, 0.85, 1.0, 0.5))
+	ghost_mat_r = _ghost_mat(Color(0.95, 0.32, 0.26, 0.5))
+	var n: Node3D = _make_piece_node(id)
+	if n == null: n = Node3D.new()
+	_apply_override(n, ghost_mat_g)
+	return n
+
+func _make_structure_model(id: String) -> Node3D:
+	return _make_piece_node(id)
 
 func _apply_override(n: Node, mat: Material) -> void:
 	if n is MeshInstance3D:
@@ -1845,19 +2004,72 @@ func _pay(cost: Dictionary) -> void:
 		inv[m] = inv.get(m, 0) - cost[m]
 		if inv[m] <= 0: inv.erase(m)
 
+func _give(id: String, n: int) -> void:
+	inv[id] = inv.get(id, 0) + n
+
+func _cost_missing_text(cost: Dictionary) -> String:
+	var parts: Array = []
+	for m in cost.keys():
+		var lack: int = int(cost[m]) - int(inv.get(m, 0))
+		if lack > 0: parts.append("%s ×%d" % [G.ITEMS[m].name, lack])
+	return "、".join(parts) if parts.size() > 0 else "材料不足"
+
 func _build_def(id: String) -> Dictionary:
 	for b in G.BUILDS:
 		if b.id == id: return b
 	return G.BUILDS[0]
 
+# ---------------------------------------------------------------- 建筑插槽几何
+func _edge_key(dx: float, dz: float) -> String:
+	if absf(dx) >= absf(dz):
+		return "e" if dx > 0.0 else "w"
+	return "s" if dz > 0.0 else "n"
+
+func _edge_local(edge: String) -> Array:
+	match edge:
+		"n": return [Vector3(0.0, 0.0, -TILE * 0.5 + 0.08), 0.0]
+		"s": return [Vector3(0.0, 0.0, TILE * 0.5 - 0.08), 0.0]
+		"w": return [Vector3(-TILE * 0.5 + 0.08, 0.0, 0.0), PI * 0.5]
+	return [Vector3(TILE * 0.5 - 0.08, 0.0, 0.0), PI * 0.5]
+
+func _corner_key(dx: float, dz: float) -> String:
+	return ("n" if dz < 0.0 else "s") + ("w" if dx < 0.0 else "e")
+
+func _corner_local(key: String) -> Vector3:
+	var sx := -1.0 if key.contains("w") else 1.0
+	var sz := -1.0 if key.contains("n") else 1.0
+	return Vector3(sx * (TILE * 0.5 - 0.10), 0.0, sz * (TILE * 0.5 - 0.10))
+
+func _aim_dir() -> Vector3:
+	return Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
+
+func _aim_on_plane(y: float, maxd: float) -> Vector3:
+	var dir := _aim_dir()
+	if absf(dir.y) < 0.02: return Vector3.INF
+	var t: float = (y - ppos.y) / dir.y
+	if t < 0.0 or t > maxd: return Vector3.INF
+	return ppos + dir * t
+
+func _bp_busy(t, kind: String, slot: String) -> bool:
+	for bp0 in blueprints:
+		if bp0.get("tile") == t and String(bp0.kind) == kind and String(bp0.get("slot", "")) == slot:
+			return true
+	return false
+
+# ---------------------------------------------------------------- 建造幽灵 / 蓝图候选
 func _update_build(dt: float) -> void:
 	if build_mode == null or ui.any_overlay():
 		if ghost: ghost.visible = false
 		return
+	if _aim_bp() != null:
+		# 正在瞄准已有的施工蓝图：藏起新幽灵，避免重叠
+		build_candidate = {}
+		if ghost: ghost.visible = false
+		return
 	var b := _build_def(build_mode.id)
-	var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var kind: String = b.get("kind", "facility")
 	var cand := {"valid": false}
-	if b.id == "foundation":
+	if kind == "foundation":
 		# 在已有地块旁找离准星最近的一块空位
 		var best_d := 999.0
 		var cands := {}
@@ -1868,10 +2080,14 @@ func _update_build(dt: float) -> void:
 				var gz: int = t.gz + off[1]
 				var ck := tkey(gx, gz)
 				if tiles.has(ck) or cands.has(ck): continue
+				var pending := false
+				for bp0 in blueprints:
+					if bp0.kind == "foundation" and int(bp0.gx) == gx and int(bp0.gz) == gz: pending = true
+				if pending: continue
 				cands[ck] = Vector2(gx, gz)
 		if cands.size() > 0:
-			# 以视线与甲板平面的交点为准
-			var hit := _aim_on_deck(7.0)
+			var hit := _aim_on_deck(7.5)
+			var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
 			var aim_pt := Vector2(hit.x, hit.z) if hit != Vector3.INF else Vector2(ppos.x + fwd.x * 2.4, ppos.z + fwd.z * 2.4)
 			var best := Vector2.ZERO
 			for c in cands.values():
@@ -1881,55 +2097,424 @@ func _update_build(dt: float) -> void:
 				if dd < best_d:
 					best_d = dd
 					best = c
-			# 只允许光标 2.2m 内的候选
 			var bx: float = best.x * TILE - 1.0
 			var bz: float = best.y * TILE - 1.0
-			if Vector2(bx, bz).distance_to(aim_pt) < 3.6:
-				cand = {"valid": true, "gx": int(best.x), "gz": int(best.y), "pos": Vector3(bx, DECK_Y, bz), "tile": null}
-	else:
-		var hit2 := _aim_on_deck(6.5)
+			if Vector2(bx, bz).distance_to(aim_pt) < 4.2:
+				cand = {"valid": true, "gx": int(best.x), "gz": int(best.y), "pos": Vector3(bx, DECK_Y, bz), "tile": null, "kind": "foundation", "rot": 0.0, "local": Vector3.ZERO}
+	elif kind == "edge" or kind == "corner" or kind == "top":
+		var hit2 := _aim_on_deck(8.0)
 		if hit2 != Vector3.INF:
 			var t2 = tile_at_world(hit2.x, hit2.z)
-			if t2 != null and t2.structure == null and Vector2(hit2.x - t2.x, hit2.z - t2.z).length() < 0.95:
-				cand = {"valid": true, "gx": t2.gx, "gz": t2.gz, "pos": Vector3(t2.x, DECK_Y, t2.z), "tile": t2}
+			if t2 != null:
+				var dx: float = hit2.x - t2.x
+				var dz: float = hit2.z - t2.z
+				if kind == "edge":
+					var ek := _edge_key(dx, dz)
+					if not t2.edges.has(ek) and not _bp_busy(t2, "edge", ek):
+						var el: Array = _edge_local(ek)
+						cand = {"valid": true, "gx": t2.gx, "gz": t2.gz, "tile": t2, "kind": "edge", "slot": ek,
+							"local": el[0], "pos": Vector3(t2.x + el[0].x, DECK_Y, t2.z + el[0].z), "rot": float(el[1])}
+				elif kind == "corner":
+					var ck2 := _corner_key(dx, dz)
+					if not t2.corners.has(ck2) and not _bp_busy(t2, "corner", ck2):
+						var cl := _corner_local(ck2)
+						cand = {"valid": true, "gx": t2.gx, "gz": t2.gz, "tile": t2, "kind": "corner", "slot": ck2,
+							"local": cl, "pos": Vector3(t2.x + cl.x, DECK_Y, t2.z + cl.z), "rot": 0.0}
+				else:
+					if t2.ceiling == null and not _bp_busy(t2, "top", "ceiling") and (t2.edges.size() > 0 or t2.corners.size() > 0):
+						var rot: float = 0.0 if b.id == "floor" else float(build_rot) * PI * 0.5
+						cand = {"valid": true, "gx": t2.gx, "gz": t2.gz, "tile": t2, "kind": "top", "slot": "ceiling",
+							"local": Vector3(0.0, TOP_H, 0.0), "pos": Vector3(t2.x, DECK_Y + TOP_H, t2.z), "rot": rot}
+	else:
+		var hit3 := _aim_on_deck(6.5)
+		if hit3 != Vector3.INF:
+			var t3 = tile_at_world(hit3.x, hit3.z)
+			if t3 != null and t3.structure == null and not _bp_busy(t3, "facility", "") and Vector2(hit3.x - t3.x, hit3.z - t3.z).length() < 0.95:
+				cand = {"valid": true, "gx": t3.gx, "gz": t3.gz, "tile": t3, "kind": "facility", "slot": "structure",
+					"local": Vector3(0.0, 0.0, 0.0), "pos": Vector3(t3.x, DECK_Y, t3.z), "rot": 0.0}
 	if cand.valid and not _can_afford(b.cost):
+		cand["afford"] = false
 		cand.valid = false
 	build_candidate = cand
 	if ghost:
 		ghost.visible = cand.valid or cand.has("pos")
 		if cand.has("pos"):
 			ghost.position = cand.pos
+			ghost.rotation.y = cand.get("rot", 0.0)
 		_apply_override(ghost, ghost_mat_g if cand.valid else ghost_mat_r)
 
 func _aim_on_deck(maxd: float) -> Vector3:
-	# 相机射线与 y=DECK_Y 平面求交
-	var dir := Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
-	if absf(dir.y) < 0.001: return Vector3.INF
-	var t: float = (DECK_Y - ppos.y) / dir.y
-	if t < 0.0 or t > maxd: return Vector3.INF
-	return ppos + dir * t
+	return _aim_on_plane(DECK_Y, maxd)
+
+# ---------------------------------------------------------------- 蓝图 → 敲击施工
+func _entry_world_pos(t, slot: String) -> Vector3:
+	if slot.begins_with("edge:"):
+		var l: Array = _edge_local(slot.substr(5))
+		return Vector3(t.x + l[0].x, DECK_Y, t.z + l[0].z)
+	elif slot.begins_with("corner:"):
+		var c: Vector3 = _corner_local(slot.substr(7))
+		return Vector3(t.x + c.x, DECK_Y, t.z + c.z)
+	elif slot == "ceiling":
+		return Vector3(t.x, DECK_Y + TOP_H, t.z)
+	return Vector3(t.x, DECK_Y, t.z)
+
+func _bp_pos(bp: Dictionary) -> Vector3:
+	if bp.kind == "foundation":
+		return Vector3(bp.pos.x, DECK_Y, bp.pos.z)
+	var t = bp.get("tile")
+	if t == null: return Vector3.ZERO
+	var l: Vector3 = bp.get("local", Vector3.ZERO)
+	return Vector3(t.x + l.x, DECK_Y + l.y, t.z + l.z)
+
+func _bp_at_point(p: Vector3, max_d: float):
+	var best = null
+	var best_d := max_d
+	for bp in blueprints:
+		var pos := _bp_pos(bp)
+		var d := Vector2(p.x - pos.x, p.z - pos.z).length()
+		if bp.kind == "top":
+			d = maxf(d - 0.6, 0.0)
+		if d < best_d:
+			best_d = d
+			best = bp
+	return best
+
+func _aim_bp():
+	var bp = null
+	var p1 := _aim_on_deck(7.0)
+	if p1 != Vector3.INF:
+		bp = _bp_at_point(p1, 1.0)
+	if bp == null and pitch > 0.12:
+		var p2 := _aim_on_plane(DECK_Y + TOP_H, 7.0)
+		if p2 != Vector3.INF:
+			bp = _bp_at_point(p2, 1.0)
+	return bp
+
+func _place_blueprint(b: Dictionary, cand: Dictionary) -> void:
+	var kind: String = b.get("kind", "facility")
+	var node := _make_piece_node(b.id)
+	if node == null: return
+	_apply_override(node, _bp_material())
+	var t = cand.get("tile")
+	var total: int = int(b.get("hits", 3))
+	var bp := {"id": b.id, "kind": kind, "gx": int(cand.get("gx", 0)), "gz": int(cand.get("gz", 0)), "slot": String(cand.get("slot", "")),
+		"tile": t, "node": node, "total": total, "left": total, "paid": {}, "pos": Vector3.ZERO, "local": Vector3.ZERO, "rot": 0.0}
+	if kind == "foundation":
+		if raft_root: raft_root.add_child(node)
+		else: add_child(node)
+		var px: float = float(cand.pos.x)
+		var pz: float = float(cand.pos.z)
+		node.position = Vector3(px, DECK_Y, pz)
+		bp.pos = Vector3(px, DECK_Y, pz)
+	else:
+		bp.local = cand.get("local", Vector3.ZERO)
+		bp.rot = float(cand.get("rot", 0.0))
+		if t != null and t.node:
+			t.node.add_child(node)
+			node.position = bp.local
+			node.rotation.y = bp.rot
+		else:
+			add_child(node)
+			node.position = cand.pos
+			node.rotation.y = bp.rot
+	blueprints.append(bp)
+	_last_ui_sig = ""
+	ui.toast("已放置蓝图：%s（左键敲击 %d 次施工，右键取消）" % [b.name, total])
+
+func _complete_bp(bp: Dictionary) -> void:
+	var b := _build_def(bp.id)
+	var kind: String = bp.kind
+	blueprints.erase(bp)
+	if kind == "foundation":
+		if bp.node and is_instance_valid(bp.node): bp.node.queue_free()
+		add_tile(int(bp.gx), int(bp.gz))
+		ui.toast("建好了：%s" % b.name)
+		return
+	var t = bp.tile
+	if t == null or not tiles.has(tkey(t.gx, t.gz)):
+		if bp.node and is_instance_valid(bp.node): bp.node.queue_free()
+		return
+	if kind == "edge":
+		_apply_override(bp.node, null)
+		t.edges[bp.slot] = {"id": bp.id, "node": bp.node, "hits": 3, "door_open": false}
+		ui.toast("建好了：%s" % b.name)
+	elif kind == "corner":
+		_apply_override(bp.node, null)
+		t.corners[bp.slot] = {"id": bp.id, "node": bp.node, "hits": 3}
+		ui.toast("建好了：%s" % b.name)
+	elif kind == "top":
+		_apply_override(bp.node, null)
+		t.ceiling = {"id": bp.id, "node": bp.node, "hits": 3}
+		ui.toast("建好了：%s" % b.name)
+	elif kind == "facility":
+		if bp.node and is_instance_valid(bp.node): bp.node.queue_free()
+		if t.structure == null:
+			place_structure(t, bp.id)
+			ui.toast("建好了：%s" % b.name)
+	_last_ui_sig = ""
+
+func _hit_bp(bp: Dictionary) -> void:
+	var b := _build_def(bp.id)
+	var total: int = maxi(1, int(bp.total))
+	var idx: int = total - int(bp.left)
+	var share := {}
+	for m in b.cost.keys():
+		var need: int = int(b.cost[m])
+		var q: int = int(floor(float(need) * float(idx + 1) / float(total))) - int(floor(float(need) * float(idx) / float(total)))
+		if q > 0: share[m] = q
+	for m in share.keys():
+		if int(inv.get(m, 0)) < int(share[m]):
+			ui.toast("材料不够：缺 %s" % _cost_missing_text(share))
+			return
+	for m in share.keys():
+		inv[m] = inv.get(m, 0) - int(share[m])
+		if inv[m] <= 0: inv.erase(m)
+		bp.paid[m] = int(bp.paid.get(m, 0)) + int(share[m])
+	bp.left = int(bp.left) - 1
+	swing = 1.0
+	if int(bp.left) <= 0:
+		_complete_bp(bp)
+	else:
+		ui.toast("%s 施工中… 再敲 %d 下" % [b.name, int(bp.left)])
 
 func on_place() -> void:
 	if build_mode == null or state != "playing": return
+	var bp = _aim_bp()
+	if bp != null:
+		_hit_bp(bp)
+		return
 	var b := _build_def(build_mode.id)
 	if not build_candidate.get("valid", false):
-		ui.toast("这里不能建造，或材料不够")
+		if build_candidate.has("pos") and build_candidate.get("afford", true) == false:
+			ui.toast("材料不够：%s" % _cost_missing_text(b.cost))
+		else:
+			var kk: String = b.get("kind", "")
+			var tip := "换个位置"
+			if kk == "edge" or kk == "corner": tip = "把准星对准木筏地块"
+			elif kk == "top": tip = "需要先在同一地块建墙或柱子"
+			elif kk == "facility": tip = "对准木筏上空着的地块"
+			ui.toast("这里不能建造：%s" % tip)
 		return
-	_pay(b.cost)
-	if b.id == "foundation":
-		add_tile(build_candidate.gx, build_candidate.gz)
-		ui.toast("扩建了木筏地基")
-	else:
-		var t = build_candidate.tile
-		# 再次确认地块仍在
-		if t != null and tiles.has(tkey(t.gx, t.gz)) and t.structure == null:
-			place_structure(t, b.id)
-			ui.toast("建好了：%s" % b.name)
+	_place_blueprint(b, build_candidate)
 	swing = 1.0
-	if not _can_afford(b.cost):
-		cancel_build()
 
-# ============================================================ UI 同步 / 死亡
+# ---------------------------------------------------------------- 石斧：拆除结构 / 砍树
+func _built_entries() -> Array:
+	var out: Array = []
+	for k in tiles.keys():
+		var t = tiles[k]
+		for ek in t.edges.keys():
+			out.append({"t": t, "slot": "edge:" + String(ek), "e": t.edges[ek]})
+		for ck in t.corners.keys():
+			out.append({"t": t, "slot": "corner:" + String(ck), "e": t.corners[ck]})
+		if t.ceiling != null:
+			out.append({"t": t, "slot": "ceiling", "e": t.ceiling})
+		if t.structure != null and bool(t.structure.get("built", true)):
+			out.append({"t": t, "slot": "structure", "e": t.structure})
+	return out
+
+func _aim_built():
+	var best = null
+	var best_d := 1.15
+	var p1 := _aim_on_deck(6.5)
+	if p1 != Vector3.INF:
+		for en in _built_entries():
+			if en.slot == "ceiling": continue
+			var pos := _entry_world_pos(en.t, en.slot)
+			if en.slot == "structure":
+				if Vector2(p1.x - pos.x, p1.z - pos.z).length() < 1.05:
+					best = en
+					best_d = 0.0
+					break
+				continue
+			var d := Vector2(p1.x - pos.x, p1.z - pos.z).length()
+			if d < best_d:
+				best_d = d
+				best = en
+	if best == null and pitch > 0.12:
+		var p2 := _aim_on_plane(DECK_Y + TOP_H, 6.5)
+		if p2 != Vector3.INF:
+			for en in _built_entries():
+				if en.slot != "ceiling": continue
+				var t = en.t
+				if absf(p2.x - t.x) < TILE * 0.5 and absf(p2.z - t.z) < TILE * 0.5:
+					return en
+	return best
+
+func _refund(cost: Dictionary) -> void:
+	for m in cost.keys():
+		_give(m, int(cost[m]))
+
+func _demolish_structure(t, refund := true) -> void:
+	var st = t.structure
+	if st == null: return
+	var id: String = st.type
+	if id == "storage" and st.get("items") is Dictionary:
+		for it in st.items.keys():
+			_give(it, int(st.items[it]))
+		st.items.clear()
+	if storage_tile == t:
+		storage_tile = null
+		if ui and ui.has_method("close_storage"): ui.close_storage()
+	if st.node and is_instance_valid(st.node): st.node.queue_free()
+	t.structure = null
+	if refund:
+		_refund(_build_def(id).cost)
+
+func _axe_hit(en: Dictionary) -> void:
+	var t = en.t
+	if en.slot == "structure":
+		var st = t.structure
+		if st == null: return
+		st["axe_hits"] = int(st.get("axe_hits", 3)) - 1
+		if int(st.axe_hits) > 0:
+			ui.toast("拆除中… 再砍 %d 下" % int(st.axe_hits))
+			return
+		var nm: String = G.ITEMS[st.type].name
+		_demolish_structure(t, true)
+		ui.toast("拆除了：%s，材料已返还" % nm)
+		return
+	var e = en.e
+	e["axe_hits"] = int(e.get("axe_hits", 3)) - 1
+	if int(e.axe_hits) > 0:
+		ui.toast("拆除中… 再砍 %d 下" % int(e.axe_hits))
+		return
+	var b := _build_def(e.id)
+	if e.get("node") and is_instance_valid(e.node): e.node.queue_free()
+	if en.slot.begins_with("edge:"):
+		t.edges.erase(en.slot.substr(5))
+	elif en.slot.begins_with("corner:"):
+		t.corners.erase(en.slot.substr(7))
+	elif en.slot == "ceiling":
+		t.ceiling = null
+	_refund(b.cost)
+	ui.toast("拆除了：%s，材料已返还" % b.name)
+
+func _aim_tree():
+	var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var best = null
+	var best_d := 3.6
+	for tr in palms:
+		if bool(tr.get("dead", false)): continue
+		var n: Node3D = tr.node
+		if not is_instance_valid(n) or not n.visible: continue
+		var gp: Vector3 = n.global_position
+		var v := Vector3(gp.x - ppos.x, 0.0, gp.z - ppos.z)
+		var d := v.length()
+		if d < best_d and d > 0.25 and v.normalized().dot(fwd) > 0.55:
+			best_d = d
+			best = tr
+	return best
+
+func _chop_tree(tr) -> void:
+	tr["hits"] = int(tr.get("hits", 3)) - 1
+	var n: Node3D = tr.node
+	swing = 1.0
+	if int(tr.hits) > 0:
+		ui.toast("砍树中… 再砍 %d 下" % int(tr.hits))
+		return
+	tr["dead"] = true
+	if n and is_instance_valid(n): n.visible = false
+	_give("plank", 2)
+	_give("palm_leaf", 2)
+	var got := "木板 ×2 · 棕榈叶 ×2"
+	if rng.randf() < 0.6:
+		_give("coconut", 1)
+		got += " · 椰子 ×1"
+	ui.toast("砍倒棕榈树：%s" % got)
+
+# ---------------------------------------------------------------- 储物箱 / 种植盆 互动
+func _near_door():
+	var best = null
+	var best_d := 2.6
+	var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	for k in tiles.keys():
+		var t = tiles[k]
+		for ek in t.edges.keys():
+			var e = t.edges[ek]
+			if e.id != "door_wood": continue
+			var pos := _entry_world_pos(t, "edge:" + String(ek))
+			var to := Vector3(pos.x - ppos.x, 0.0, pos.z - ppos.z)
+			var d := to.length()
+			if d < best_d and (d < 1.5 or to.normalized().dot(fwd) > 0.25):
+				best_d = d
+				best = {"t": t, "ek": String(ek), "e": e}
+	return best
+
+func _toggle_door(dr) -> void:
+	var e = dr.e
+	e["door_open"] = not bool(e.get("door_open", false))
+	var n = e.node
+	if n and is_instance_valid(n):
+		var pl = n.get_node_or_null("DoorPivotL")
+		var pr = n.get_node_or_null("DoorPivotR")
+		if bool(e.door_open):
+			if pl: pl.rotation.y = 1.35
+			if pr: pr.rotation.y = -1.35
+			ui.toast("打开了木门")
+		else:
+			if pl: pl.rotation.y = 0.0
+			if pr: pr.rotation.y = 0.0
+			ui.toast("关上了木门")
+
+func _open_storage(t) -> void:
+	storage_tile = t
+	_refresh_cropplot_lids()
+	ui.open_storage(t)
+
+func close_storage() -> void:
+	storage_tile = null
+	_refresh_cropplot_lids()
+
+func storage_put(t, item: String) -> bool:
+	if t == null or t.structure == null or t.structure.type != "storage": return false
+	if int(inv.get(item, 0)) <= 0: return false
+	var items: Dictionary = t.structure.items
+	if not items.has(item) and items.size() >= 8:
+		ui.toast("储物箱满了（8 格）")
+		return false
+	inv[item] = int(inv[item]) - 1
+	if int(inv[item]) <= 0: inv.erase(item)
+	items[item] = int(items.get(item, 0)) + 1
+	return true
+
+func storage_take(t, item: String) -> bool:
+	if t == null or t.structure == null or t.structure.type != "storage": return false
+	var items: Dictionary = t.structure.items
+	if int(items.get(item, 0)) <= 0: return false
+	items[item] = int(items[item]) - 1
+	if int(items[item]) <= 0: items.erase(item)
+	inv[item] = int(inv.get(item, 0)) + 1
+	return true
+
+func _interact_crop(t) -> void:
+	var st = t.structure
+	if st == null or st.type != "cropplot": return
+	if String(st.plant) == "":
+		var pick := ""
+		for pid in G.PLANTABLE:
+			if int(inv.get(pid, 0)) > 0:
+				pick = pid
+				break
+		if pick == "":
+			ui.toast("背包里没有可种的作物（土豆/甜菜/西瓜/菠萝/草莓）")
+			return
+		inv[pick] = int(inv[pick]) - 1
+		if int(inv[pick]) <= 0: inv.erase(pick)
+		st.plant = pick
+		st.g = 0.05
+		_refresh_crop_visual(st)
+		ui.toast("种下了：%s" % G.ITEMS[pick].name)
+	elif float(st.g) >= 1.0:
+		var n := 2 + (1 if rng.randf() < 0.5 else 0)
+		_give(String(st.plant), n)
+		ui.toast("收获了：%s ×%d" % [G.ITEMS[st.plant].name, n])
+		st.plant = ""
+		st.g = 0.0
+		_refresh_crop_visual(st)
+	else:
+		ui.toast("%s 还在生长（%d%%）" % [G.ITEMS[st.plant].name, int(float(st.g) * 100.0)])
+
 func _sync_ui() -> void:
 	if ui == null: return
 	ui.set_bars(stats.water, stats.food, stats.health)
@@ -1937,7 +2522,7 @@ func _sync_ui() -> void:
 	if state == "playing" and not ui.any_overlay():
 		var pr := ""
 		if build_mode != null:
-			pr = "对准木筏空位：左键 / 「放置」建造 · 右键 / Esc 取消"
+			pr = "左键：对准蓝图敲击施工 / 对准空位放蓝图 · R 旋转屋顶 · 右键取消"
 		elif tool == "hammer":
 			if build_sheet_open:
 				pr = ""
@@ -1952,17 +2537,22 @@ func _sync_ui() -> void:
 			else: pr = "点击「使用」抛竿钓鱼"
 		elif tool == "spear":
 			pr = "鲨鱼靠近时点击「使用」刺它" if shark_state != "none" else ""
+		elif tool == "axe":
+			pr = "对准建好的结构或岛上的棕榈树，点击「使用」挥斧头"
 		if _in_water() and build_mode == null:
 			pr = "游泳中：游向木筏或小岛边缘即可爬上去"
 		elif steer_mode:
 			pr = "A/D 或摇杆左右 转向 · E 离开船舵"
 		elif build_mode == null and tool != "hammer":
 			var nt := _near_nav()
+			var drp = _near_door()
 			if nt != "":
 				var nav_names := {"sail": ("收起船帆" if sail_open else "升起船帆"), "wheel": "掌舵", "anchor": ("起锚" if anchor_down else "抛锚")}
 				pr = "E  " + String(nav_names[nt])
+			elif drp != null:
+				pr = "E  " + ("关上木门" if bool(drp.e.get("door_open", false)) else "打开木门")
 			elif target_struct != null:
-				var nm: String = {"purifier": "使用净水器", "grill": "使用烤架", "net": "收集网"}[target_struct.structure.type]
+				var nm: String = String({"purifier": "使用净水器", "grill": "使用烤架", "net": "收取收集网", "storage": "打开储物箱", "cropplot": ("收获作物" if float(target_struct.structure.get("g", 0.0)) >= 1.0 else ("种下作物" if String(target_struct.structure.get("plant", "")) == "" else "查看生长"))}.get(target_struct.structure.type, "互动"))
 				pr = "E  " + nm
 		ui.set_prompt(pr)
 		# 航海信息条
@@ -1989,7 +2579,7 @@ func _sync_ui() -> void:
 		var show_sheet: bool = tool == "hammer" and build_mode == null and build_sheet_open
 		var placing: bool = build_mode != null
 		var flag: int = (1 if show_sheet else 0) + (2 if placing else 0)
-		var sig: String = str(inv) + "|" + ui.sel_build + "|" + str(tiles.size())
+		var sig: String = str(inv) + "|" + ui.sel_build + "|" + str(tiles.size()) + "|" + str(build_rot) + "|" + str(blueprints.size())
 		if flag != _last_ui_sheet or sig != _last_ui_sig:
 			_last_ui_sheet = flag
 			_last_ui_sig = sig
@@ -2013,7 +2603,7 @@ func save_game() -> void:
 	var tarr: Array = []
 	for k in tiles.keys():
 		var t = tiles[k]
-		var d := {"gx": t.gx, "gz": t.gz, "bites": t.bites, "type": "", "data": null}
+		var d := {"gx": t.gx, "gz": t.gz, "bites": t.bites, "type": "", "data": null, "edges": {}, "corners": {}, "ceiling": null}
 		if t.structure != null:
 			var st = t.structure
 			d.type = st.type
@@ -2024,9 +2614,17 @@ func save_game() -> void:
 					for s in st.slots: sl.append({"item": s.item, "t": s.t})
 					d.data = {"fuel": st.fuel, "slots": sl}
 				"net": d.data = {"stored": st.stored, "timer": st.timer}
+				"storage": d.data = {"items": st.items.duplicate()}
+				"cropplot": d.data = {"plant": st.plant, "g": st.g}
+		for ek in t.edges.keys():
+			d.edges[ek] = {"id": t.edges[ek].id, "open": bool(t.edges[ek].get("door_open", false)), "hits": int(t.edges[ek].get("axe_hits", 3))}
+		for ck in t.corners.keys():
+			d.corners[ck] = {"id": t.corners[ck].id, "hits": int(t.corners[ck].get("axe_hits", 3))}
+		if t.ceiling != null:
+			d.ceiling = {"id": t.ceiling.id, "hits": int(t.ceiling.get("axe_hits", 3)), "rot": t.ceiling.node.rotation.y if t.ceiling.get("node") else 0.0}
 		tarr.append(d)
 	var data := {
-		"v": 4, "inv": inv, "tools": tools, "tool": tool, "stats": stats,
+		"v": 5, "inv": inv, "tools": tools, "tool": tool, "stats": stats,
 		"tod": tod, "day": day, "pos": [ppos.x, ppos.z], "yaw": yaw, "pitch": pitch,
 		"tiles": tarr,
 		"raft_pos": [raft_pos.x, raft_pos.y], "raft_yaw": raft_yaw,
@@ -2038,6 +2636,40 @@ func save_game() -> void:
 		f.store_string(JSON.stringify(data))
 		f.close()
 
+func _load_tile_pieces(t, td: Dictionary) -> void:
+	var edges: Dictionary = td.get("edges", {})
+	for ek in edges.keys():
+		var e: Dictionary = edges[ek]
+		var el: Array = _edge_local(String(ek))
+		var node := Models.make_piece(String(e.id))
+		if node == null: continue
+		t.node.add_child(node)
+		node.position = el[0]
+		node.rotation.y = float(el[1])
+		var entry := {"id": String(e.id), "node": node, "hits": int(e.get("hits", 3)), "door_open": bool(e.get("open", false))}
+		if bool(entry.door_open) and String(entry.id) == "door_wood":
+			var pl = node.get_node_or_null("DoorPivotL")
+			var pr = node.get_node_or_null("DoorPivotR")
+			if pl: pl.rotation.y = 1.35
+			if pr: pr.rotation.y = -1.35
+		t.edges[String(ek)] = entry
+	var corners: Dictionary = td.get("corners", {})
+	for ck in corners.keys():
+		var ce: Dictionary = corners[ck]
+		var node2 := Models.make_piece(String(ce.id))
+		if node2 == null: continue
+		t.node.add_child(node2)
+		node2.position = _corner_local(String(ck))
+		t.corners[String(ck)] = {"id": String(ce.id), "node": node2, "hits": int(ce.get("hits", 3))}
+	if td.get("ceiling") != null:
+		var ci: Dictionary = td.ceiling
+		var node3 := Models.make_piece(String(ci.id))
+		if node3 != null:
+			t.node.add_child(node3)
+			node3.position = Vector3(0.0, TOP_H, 0.0)
+			node3.rotation.y = float(ci.get("rot", 0.0))
+			t.ceiling = {"id": String(ci.id), "node": node3, "hits": int(ci.get("hits", 3))}
+
 func load_game() -> bool:
 	if not FileAccess.file_exists(SAVE_PATH): return false
 	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
@@ -2047,17 +2679,20 @@ func load_game() -> bool:
 	var parsed = JSON.parse_string(txt)
 	if typeof(parsed) != TYPE_DICTIONARY: return false
 	var d: Dictionary = parsed
-	if int(d.get("v", 0)) != 4: return false
+	var ver := int(d.get("v", 0))
+	if ver != 4 and ver != 5: return false
 	init_raft()
 	# 清理旧结构已由 init_raft 完成；重建地块与设施
 	for td in d.get("tiles", []):
 		var t := add_tile(int(td.gx), int(td.gz), int(td.get("bites", 0)))
 		if String(td.get("type", "")) != "":
 			place_structure(t, td.type, td.get("data"))
+		if ver >= 5:
+			_load_tile_pieces(t, td)
 	inv = {}
 	for k in d.get("inv", {}).keys():
 		inv[k] = int(d.inv[k])
-	tools = {"rod": bool(d.get("tools", {}).get("rod", false)), "spear": bool(d.get("tools", {}).get("spear", false))}
+	tools = {"rod": bool(d.get("tools", {}).get("rod", false)), "spear": bool(d.get("tools", {}).get("spear", false)), "axe": bool(d.get("tools", {}).get("axe", false))}
 	tool = "hook"
 	var st: Dictionary = d.get("stats", {})
 	stats = {"water": float(st.get("water", 100.0)), "food": float(st.get("food", 100.0)), "health": float(st.get("health", 100.0))}
@@ -2133,16 +2768,76 @@ func _run_selftest() -> void:
 	t2.structure.timer = 999.0
 	on_interact_or_fuel(t2)
 	if inv.get("plank", 0) + inv.get("plastic", 0) + inv.get("palm_leaf", 0) <= 0: fails.append("net collect")
-	# 4) 建造模式：地基
+	# 4) 建造模式：放蓝图 → 敲击施工
 	set_tool("hammer")
 	yaw = 0.0; pitch = -1.0
 	ppos = Vector3(0.0, DECK_Y + EYE_H, 1.0)
+	inv["plank"] = 30; inv["plastic"] = 30; inv["rope"] = 12; inv["nail"] = 20; inv["stone"] = 10; inv["palm_leaf"] = 30; inv["scrap"] = 10; inv["vine_goo"] = 5
 	on_build_select("foundation")
 	_update_build(0.0)
 	if not build_candidate.get("valid", false): fails.append("foundation candidate")
 	var before := tiles.size()
 	on_place()
+	if blueprints.size() != 1: fails.append("place blueprint %d" % blueprints.size())
+	var bfg = blueprints[0]
+	var ngx: int = int(bfg.gx)
+	var ngz: int = int(bfg.gz)
+	while blueprints.size() > 0:
+		_hit_bp(blueprints[0])
 	if tiles.size() != before + 1: fails.append("place foundation %d->%d" % [before, tiles.size()])
+	if int(inv.get("plank", 0)) != 28 or int(inv.get("plastic", 0)) != 28: fails.append("foundation cost plank=%d plastic=%d" % [int(inv.get("plank", 0)), int(inv.get("plastic", 0))])
+	# 4.1) 墙 / 门 / 柱子 / 屋顶 / 储物箱 / 种植盆 / 石斧拆除
+	var tn = tiles[tkey(ngx, ngz)]
+	var tw = tiles[tkey(1, 1)]
+	var el_s: Array = _edge_local("s")
+	_place_blueprint(_build_def("wall_wood"), {"gx": 1, "gz": 1, "tile": tw, "kind": "edge", "slot": "s", "local": el_s[0], "pos": Vector3(tw.x + el_s[0].x, DECK_Y, tw.z + el_s[0].z), "rot": float(el_s[1])})
+	for i in 6:
+		if blueprints.size() > 0: _hit_bp(blueprints[0])
+	if not tw.edges.has("s"): fails.append("wall built")
+	if _edge_ok(tw.x, tw.z + 0.8, tw.x, tw.z + 1.2): fails.append("wall not blocking")
+	var el_n: Array = _edge_local("n")
+	_place_blueprint(_build_def("door_wood"), {"gx": 1, "gz": 1, "tile": tw, "kind": "edge", "slot": "n", "local": el_n[0], "pos": Vector3(tw.x + el_n[0].x, DECK_Y, tw.z + el_n[0].z), "rot": 0.0})
+	for i in 8:
+		if blueprints.size() > 0: _hit_bp(blueprints[0])
+	if not tw.edges.has("n"): fails.append("door built")
+	var dr := {"t": tw, "ek": "n", "e": tw.edges["n"]}
+	_toggle_door(dr)
+	if not bool(tw.edges["n"].door_open) or _edge_blocked(tw, "n"): fails.append("door open state")
+	_toggle_door(dr)
+	if bool(tw.edges["n"].door_open) or not _edge_blocked(tw, "n"): fails.append("door closed state")
+	var cl_se: Vector3 = _corner_local("se")
+	_place_blueprint(_build_def("pillar_wood"), {"gx": 1, "gz": 1, "tile": tw, "kind": "corner", "slot": "se", "local": cl_se, "pos": Vector3(tw.x + cl_se.x, DECK_Y, tw.z + cl_se.z), "rot": 0.0})
+	for i in 5:
+		if blueprints.size() > 0: _hit_bp(blueprints[0])
+	if not tw.corners.has("se"): fails.append("pillar built")
+	if _walkable(tw.x + cl_se.x, tw.z + cl_se.z): fails.append("pillar no collision")
+	_place_blueprint(_build_def("roof_thatch"), {"gx": 1, "gz": 1, "tile": tw, "kind": "top", "slot": "ceiling", "local": Vector3(0.0, TOP_H, 0.0), "pos": Vector3(tw.x, DECK_Y + TOP_H, tw.z), "rot": 0.0})
+	for i in 5:
+		if blueprints.size() > 0: _hit_bp(blueprints[0])
+	if tw.ceiling == null: fails.append("roof built")
+	# 储物箱存取
+	place_structure(tn, "storage")
+	inv["stone"] = 2
+	if not storage_put(tn, "stone") or int(tn.structure.items.get("stone", 0)) != 1: fails.append("storage put")
+	if not storage_take(tn, "stone") or int(inv.get("stone", 0)) != 2: fails.append("storage take")
+	# 拆除储物箱（材料返还）→ 种植盆
+	var pl0: int = int(inv.get("plastic", 0))
+	_demolish_structure(tn, true)
+	if tn.structure != null: fails.append("demolish storage")
+	if int(inv.get("plastic", 0)) != pl0 + 8: fails.append("demolish refund %d->%d" % [pl0, int(inv.get("plastic", 0))])
+	place_structure(tn, "cropplot")
+	inv["potato"] = 1
+	_interact_crop(tn)
+	if String(tn.structure.plant) != "potato": fails.append("crop plant")
+	tn.structure.g = 1.0
+	_interact_crop(tn)
+	if int(inv.get("potato", 0)) < 2: fails.append("crop harvest %d" % int(inv.get("potato", 0)))
+	# 石斧拆墙
+	var en := {"t": tw, "slot": "edge:s", "e": tw.edges["s"]}
+	for i in 4:
+		if tw.edges.has("s"): _axe_hit(en)
+	if tw.edges.has("s"): fails.append("axe demolish wall")
+	cancel_build()
 	# 5) 抛钩
 	set_tool("hook")
 	remove_debris_all()
@@ -2237,11 +2932,13 @@ func _run_selftest() -> void:
 		else: break
 		steps += 1
 	if zcur > ilp.y + 1.0: fails.append("walk gap at z=%.2f" % zcur)
-	var before_i: int = inv.get("mango", 0) + inv.get("coconut", 0) + inv.get("potato", 0) + inv.get("beet", 0)
+	var before_i := 0
+	for li in G.ISLAND_LOOT: before_i += int(inv.get(li, 0))
 	ppos = Vector3(ilp.x, DECK_Y + EYE_H, ilp.y + 1.5)
 	island_pick_cd = 0.0
 	on_interact_pressed()
-	var after_i: int = inv.get("mango", 0) + inv.get("coconut", 0) + inv.get("potato", 0) + inv.get("beet", 0)
+	var after_i := 0
+	for li in G.ISLAND_LOOT: after_i += int(inv.get(li, 0))
 	if after_i <= before_i: fails.append("island pick")
 	# 玩家站在岛上时，木筏漂走玩家留在原地（世界坐标固定）
 	anchor_down = false; sail_open = true

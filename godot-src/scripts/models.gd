@@ -450,6 +450,7 @@ static func make_island(seed_v := 5, lod := 0) -> Node3D:
 		var pm := raft_model("palmtree", [M_RAFTTEX("palm", 0.88, 0.0, true, true)], psc)
 		if pm == null: continue
 		pm.position = palm_pos[pi]
+		pm.set_meta("palm", true)
 		pm.rotation = Vector3((rng.randf() - 0.5) * 0.12, rng.randf() * TAU, (rng.randf() - 0.5) * 0.12)
 		g.add_child(pm)
 		if lod == 0:
@@ -580,4 +581,90 @@ static func make_anchor() -> Node3D:
 	if am != null:
 		anchor.add_child(am)
 	g.add_child(anchor)
+	return g
+
+# ---------------------------------------------------------------- 建筑结构件（Raft 原版 Block_* 网格）
+# 坐标系：原点在构件底部中心，+X 为墙宽方向、-Z 为北；返回的根节点不做旋转，由调用方设 rotation.y / position
+static func make_piece(id: String) -> Node3D:
+	var g := Node3D.new()
+	var ws := Vector3(4.0 / 3.0, 1.0, 1.0)   # Raft 网格宽 1.5m → 本作 2m 格
+	match id:
+		"wall_wood":
+			var w := raft_model("bw_wall", [M_RAFTTEX("walls", 0.88)], 1.0)
+			if w != null:
+				w.scale = ws
+				g.add_child(w)
+		"wall_thatch":
+			var t := raft_model("bw_wall_thatch", [M_RAFTTEX("walls", 0.9)], 1.0)
+			if t != null:
+				t.scale = ws
+				g.add_child(t)
+		"window_wood":
+			var wi := raft_model("bw_window", [M_RAFTTEX("walls", 0.88)], 1.0)
+			if wi != null:
+				wi.scale = ws
+				g.add_child(wi)
+		"door_wood":
+			var mat := M_RAFTTEX("walls", 0.88)
+			var fr := raft_model("bw_door_frame", [mat], 1.0)
+			if fr != null:
+				fr.scale = ws
+				g.add_child(fr)
+			# 左右门扇：原点在合页处，mesh 向中间延伸 → 用 pivot 挂两侧合页
+			var pl := Node3D.new()
+			pl.name = "DoorPivotL"
+			pl.position = Vector3(-0.67 * ws.x, 0.79, 0.03)
+			g.add_child(pl)
+			var dl := raft_model("bw_door_l", [M_RAFTTEX("walls", 0.9)], 1.0)
+			if dl != null:
+				dl.scale = ws
+				dl.position = Vector3(0.67, 0.0, 0.0)
+				pl.add_child(dl)
+			var pr := Node3D.new()
+			pr.name = "DoorPivotR"
+			pr.position = Vector3(0.66 * ws.x, 0.79, 0.03)
+			g.add_child(pr)
+			var dr := raft_model("bw_door_r", [M_RAFTTEX("walls", 0.9)], 1.0)
+			if dr != null:
+				dr.scale = ws
+				dr.position = Vector3(-0.66, 0.0, 0.0)
+				pr.add_child(dr)
+		"pillar_wood":
+			var p := raft_model("bw_pillar", [M_RAFTTEX("stair", 0.86)], 1.0)
+			if p != null:
+				g.add_child(p)
+		"floor":
+			var f := raft_model("bw_floor", [M_RAFTTEX("floors", 0.86)], 1.0)
+			if f != null:
+				f.scale = Vector3(4.0 / 3.0, 1.0, 4.0 / 3.0)
+				g.add_child(f)
+		"roof_wood":
+			var rw := raft_model("bw_roof_wood", [M_RAFTTEX("walls", 0.86)], 1.0)
+			if rw != null:
+				rw.scale = Vector3(4.0 / 3.0, 1.0, 4.0 / 3.0)
+				rw.position = Vector3(0.0, 0.1, -0.725 * 4.0 / 3.0)
+				g.add_child(rw)
+		"roof_thatch":
+			var rt := raft_model("bw_roof_thatch", [M_RAFTTEX("walls", 0.88)], 1.0)
+			if rt != null:
+				rt.scale = Vector3(4.0 / 3.0, 1.0, 4.0 / 3.0)
+				rt.position = Vector3(0.0, 0.1, -0.72 * 4.0 / 3.0)
+				g.add_child(rt)
+		"storage":
+			var sb := raft_model("bw_storage", [M_RAFTTEX("chest", 0.86)], 1.0)
+			if sb != null:
+				g.add_child(sb)
+			var lid := raft_model("bw_storage_lid", [M_RAFTTEX("chest", 0.86)], 1.0)
+			if lid != null:
+				lid.name = "Lid"
+				lid.position = Vector3(0.0, 0.53, 0.31)
+				g.add_child(lid)
+		"cropplot":
+			var cp := raft_model("bw_cropplot", [M_RAFTTEX("crop", 0.88)], 1.0)
+			if cp != null:
+				g.add_child(cp)
+			var sp := Node3D.new()
+			sp.name = "Sprout"
+			sp.position = Vector3(0.0, 0.58, 0.0)
+			g.add_child(sp)
 	return g
